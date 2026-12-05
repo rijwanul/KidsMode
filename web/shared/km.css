@@ -50,3 +50,4 @@ section.stack p { text-align: left; }
 @media (max-width: 800px) { .pair { flex-direction: column; } .qr { width: 40vw; } }
 .small { font-size: .85rem; } .small a { color: var(--mute); }
 body.tv .code { font-size: min(9vw, 16vh, 7rem); }
+svg.lucide { width: 1.1em; height: 1.1em; vertical-align: -0.17em; flex: none; }
