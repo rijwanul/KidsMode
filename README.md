@@ -26,17 +26,18 @@ A parent's phone controls a kids' Android TV: send a YouTube video, set a screen
 | 🔗 | **Pair with a code.** The TV shows a 6-character code; the parent types it on their phone. No app to install on the phone. | ✅ done |
 | 👨‍👩‍👧 | **Several parents, one TV.** Up to 8 phones can share the same code and see the same state. | ✅ done |
 | 🕐 | **24-hour pairing.** The phone remembers the TV for 24 hours, then the code expires and a new one is shown. | ✅ done |
-| ▶️ | **Send a YouTube video** to play on the TV. If a video can't be embedded, the parent is told right away. | 🔜 next |
-| ⏱️ | **Timer** with extend, cancel and "stop now". Runs on the TV, so it survives a dropped connection and a restart. | 🔜 next |
-| 🛑 | **"Time's up" screen** with no dismiss button on the TV. Only the phone can clear it. | 🔜 next |
+| ▶️ | **Send a YouTube video** to play on the TV. If a video can't be embedded, the parent is told right away. | ✅ done |
+| ⏱️ | **Timer** with extend, cancel and "stop now". Runs on the TV, so it survives a dropped connection and a restart. | ✅ done |
+| 🛑 | **"Time's up" screen** with no dismiss button on the TV. Only the phone can clear it. | ✅ done |
 | 🔒 | **Kiosk mode.** The app is the TV's launcher and reopens itself if it is closed. | 🔜 later |
 
 ## 🖼️ Screens
 
 <table>
 <tr>
-<td align="center"><img src="docs/assets/tv-screen.png" width="520" alt="TV pairing screen"><br><sub>📺 TV: the pairing code</sub></td>
-<td align="center"><img src="docs/assets/parent-screen.png" width="200" alt="Parent phone screen"><br><sub>📱 Phone: paired and online</sub></td>
+<td align="center"><img src="docs/assets/tv-screen.png" width="400" alt="TV pairing screen"><br><sub>📺 TV: the pairing code</sub></td>
+<td align="center"><img src="docs/assets/tv-timesup.png" width="400" alt="TV time's up screen"><br><sub>⏰ TV: time's up, no way to dismiss it</sub></td>
+<td align="center"><img src="docs/assets/parent-controls.png" width="170" alt="Parent phone controls"><br><sub>📱 Phone: video and timer controls</sub></td>
 </tr>
 </table>
 
@@ -92,14 +93,14 @@ The relay lives in the shared Cloudflare worker as project `KidsMode_km` (route 
 
 1. Open the **TV page** on a screen: `…/tv/`. It shows a code.
 2. Open the **parent page** on a phone: `…/parent/`, enter the code, tap **Connect**.
-3. Tap **Poke the TV**. The TV answers, and the phone shows *TV online* and the number of parents connected.
+3. Paste a YouTube link and tap **Play on TV**, or tap a timer preset. The phone shows *TV online* and how many parents are connected.
 
 Run it locally: serve `web/` (`python3 -m http.server 8080`) and open `http://localhost:8080/tv/?api=ws://localhost:8787` with the Worker running locally. The `?api=` override only works on `localhost`.
 
 ## 🛣️ Roadmap
 
 - [x] **Phase 1: pairing.** Code on the TV, parents join, up to 8 parents, 24 hour lifetime, auto-reconnect.
-- [ ] **Phase 2: playback and timer.** YouTube links, embed-blocked alert, timer controls, "time's up" screen.
+- [x] **Phase 2: playback and timer.** YouTube links, embed-blocked alert, timer controls, "time's up" screen.
 - [ ] **Phase 3: Android TV app.** WebView shell, default launcher, relaunch on close, start on boot. Signed APK built by GitHub Actions.
 - [ ] **Phase 4: polish.** Optional stricter kiosk (device owner), nearby-TV list, README screenshots of the full flow.
 

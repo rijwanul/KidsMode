@@ -17,13 +17,38 @@ WebSocket: `wss://<worker>/km/ws/<CODE>?role=tv&k=<key>` for the TV, `?role=pare
 
 The TV's latest `{"t":"state",...}` is stored and sent to each phone that joins.
 
-## Messages so far (Phase 1)
+## Messages
 
-| `t` | From | Meaning |
-|---|---|---|
-| `room` | room | who is connected, and when the code expires |
-| `state` | TV | `{"screen":"home"}`; will grow in Phase 2 (playing, timer left, time's up) |
-| `poke` / `poked` | phone / TV | connectivity test |
+**Phone to TV (commands)**
+
+| Message | Meaning |
+|---|---|
+| `{"t":"sync"}` | send me a fresh `state` (sent on every connect) |
+| `{"t":"play","id":"<11-char id>","title":"…"}` | play a video (refused during time's up) |
+| `{"t":"pause"}` / `{"t":"resume"}` / `{"t":"stop"}` | control the video |
+| `{"t":"timer","op":"start","min":30}` | start a timer (1-480 minutes) |
+| `{"t":"timer","op":"extend","min":15}` | add time; also lifts time's up |
+| `{"t":"timer","op":"cancel"}` | remove the timer |
+| `{"t":"timer","op":"stopnow"}` | end screen time immediately (time's up) |
+| `{"t":"timer","op":"dismiss"}` | clear the time's up screen (only a phone can) |
+
+**TV to phones**
+
+```json
+{"t":"state","screen":"home|playing|timesup","video":{"id":"…","title":"…"}|null,"paused":false,
+ "timer":{"leftMs":1800000,"totalMs":1800000}|null,"error":{"code":101,"id":"…"}|null}
+```
+
+The timer is sent as time left, not an end time, so phone and TV clocks never have to agree. A phone counts down locally from the moment it received the message.
+`error.code` is a YouTube player error (`2`, `5`, `100`, `101`, `150`, `153`) or ours: `timesup`, `network`. `101`/`150` mean the video's owner blocks embedding.
+
+**Room (from the server)**
+
+`{"t":"room","tv":true,"parents":2,"expiresAt":<ms>}` when someone joins or leaves.
+
+## Saved on the TV
+
+`km_tvstate` in the TV page's local storage holds `{timer:{endsAt,totalMs}, timesUp}`. A restart restores the timer, and "time's up" stays on until a phone clears it.
 
 ## Close codes
 
