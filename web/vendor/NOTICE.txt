@@ -1,0 +1,2 @@
+qrcode.js: "QR Code Generator for JavaScript" v1.4.4 by Kazuhiko Arase (https://github.com/kazuhikoarase/qrcode-generator),
+MIT license. Used unchanged to draw the pairing QR code on the TV page. QR Code is a registered trademark of DENSO WAVE INCORPORATED.

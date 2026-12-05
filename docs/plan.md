@@ -15,12 +15,12 @@
 ## Kiosk approach
 
 1. **Soft kiosk (planned):** the app is the Home (launcher) app, reopens itself, starts on boot, ignores Back. No computer or ADB needed.
-2. **Strict kiosk (optional later):** device-owner lock task mode. Needs a one-time `adb` command on a TV with no accounts added.
+2. **Strict kiosk (optional):** device-owner lock task mode, implemented but off by default. Needs a one-time `adb` command on a TV with no accounts added.
 
 ## Signing the TV app
 
 Release APKs are signed in GitHub Actions from four repository secrets: `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`. The keystore is never committed.
 
-## Not yet decided
+## Decided against: a "nearby TVs" list
 
-Nearby-TV list (same public IP, like Snapdrop) as an extra on top of the code.
+A Snapdrop-style list of TVs on the same public IP address would show strangers your TV's code: many home internet connections share one public IP between unrelated customers (carrier-grade NAT). Instead the TV shows a **QR code** that opens the parent page with the code filled in. The code is the only password, and it is only ever shown on the TV screen.

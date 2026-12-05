@@ -5,8 +5,11 @@
 <main id="home">
   <img class="logo" src="../icon.svg" alt="">
   <h1>KidsMode</h1>
-  <p id="hint">On your phone open <b id="site"></b> and enter this code</p>
-  <div id="code" class="code" aria-live="polite">··· ···</div>
+  <p id="hint">Scan the QR code with your phone, or open <b id="site"></b> and enter the code</p>
+  <div class="pair">
+    <div id="code" class="code" aria-live="polite">··· ···</div>
+    <div id="qr" class="qr" aria-label="QR code to open the parent page"></div>
+  </div>
   <p><span id="status" class="pill">Connecting…</span></p>
   <p id="meta"></p>
   <ul id="log"></ul>
@@ -17,4 +20,5 @@
   <h1>Time's up</h1>
   <p>That's all for now. Ask a parent.</p>
 </div>
+<script src="../vendor/qrcode.js"></script>
 <script type="module" src="tv.js"></script></body></html>

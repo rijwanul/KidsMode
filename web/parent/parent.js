@@ -91,6 +91,7 @@ $('stopBtn').onclick = () => send({ t: 'stop' });
 $('startBtn').onclick = () => { const m = parseInt($('minInput').value, 10); if (m >= 1) { startTimer(m); $('minInput').value = ''; } };
 $('cancelBtn').onclick = () => send({ t: 'timer', op: 'cancel' });
 $('exitKioskBtn').onclick = () => { if (confirm('Leave kiosk mode on the TV for 10 minutes?')) send({ t: 'kiosk', op: 'exit' }); };
+$('releaseLink').onclick = (e) => { e.preventDefault(); if (confirm('Remove the strict lock? The TV app will no longer be locked in.')) send({ t: 'kiosk', op: 'release' }); };
 $('resumeKioskBtn').onclick = () => send({ t: 'kiosk', op: 'resume' });
 $('stopNowBtn').onclick = () => { if (confirm('End screen time on the TV now?')) send({ t: 'timer', op: 'stopnow' }); };
 $('paired').addEventListener('click', (e) => {
@@ -131,7 +132,17 @@ $('codeInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('co
 $('forgetBtn').onclick = () => forget('');
 setInterval(render, 1000);
 
+// opened from the TV's QR code: ?code=ABC123 pairs at once
+const params = new URLSearchParams(location.search);
+const fromLink = normalizeCode(params.get('code'));
+if (params.has('code')) { // keep the code out of the address bar and history (other parameters stay)
+  params.delete('code');
+  const rest = params.toString();
+  history.replaceState(null, '', location.pathname + (rest ? '?' + rest : ''));
+}
+
 // pairing lasts up to 24 hours: come back without typing the code again
 const saved = store.get('parent');
-if (saved && validCode(saved.code) && saved.expiresAt > Date.now()) join(saved.code, false);
+if (validCode(fromLink)) { $('codeInput').value = fromLink; join(fromLink, true); }
+else if (saved && validCode(saved.code) && saved.expiresAt > Date.now()) join(saved.code, false);
 else if (saved) store.del('parent');

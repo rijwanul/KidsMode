@@ -25,6 +25,17 @@ function log(text) {
   $('log').prepend(li);
   while ($('log').children.length > 20) $('log').lastChild.remove();
 }
+// A QR code that opens the parent page with this TV's code filled in
+function drawQr(code) {
+  const box = $('qr');
+  if (!window.qrcode) { box.classList.add('hide'); return; }
+  const url = location.origin + location.pathname.replace(/tv\/?$/, 'parent/') + '?code=' + code;
+  const qr = window.qrcode(0, 'M');
+  qr.addData(url);
+  qr.make();
+  box.innerHTML = qr.createSvgTag({ cellSize: 6, margin: 2, scalable: true });
+  box.classList.remove('hide');
+}
 function setStatus(text, cls) { $('status').textContent = text; $('status').className = 'pill ' + (cls || ''); }
 function renderRoom() {
   const n = room.parents;
@@ -64,6 +75,7 @@ function start() {
   if (conn) conn.close();
   const s = session();
   $('code').textContent = formatCode(s.code);
+  drawQr(s.code);
   conn = connect({ code: s.code, role: 'tv', key: s.key }, {
     onState(st) {
       if (st === 'open') { setStatus('Waiting for a parent…'); controller.publish(); }
