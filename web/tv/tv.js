@@ -55,6 +55,8 @@ const controller = createController({
   save: (s) => store.set('tvstate', s),
   send: (m) => { render(m); if (conn) conn.send(m); },
   player,
+  isApp: () => !!window.KidsModeApp, // injected by the Android TV app, only into pages from our own site
+  kiosk: (op) => window.KidsModeApp.postMessage(op),
 });
 
 // ---- connection ----------------------------------------------------------------------------

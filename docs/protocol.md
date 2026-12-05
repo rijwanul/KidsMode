@@ -31,13 +31,16 @@ The TV's latest `{"t":"state",...}` is stored and sent to each phone that joins.
 | `{"t":"timer","op":"cancel"}` | remove the timer |
 | `{"t":"timer","op":"stopnow"}` | end screen time immediately (time's up) |
 | `{"t":"timer","op":"dismiss"}` | clear the time's up screen (only a phone can) |
+| `{"t":"kiosk","op":"exit"}` / `{"t":"kiosk","op":"resume"}` | Android app only: leave kiosk for 10 minutes (opens TV Settings) / come back |
 
 **TV to phones**
 
 ```json
 {"t":"state","screen":"home|playing|timesup","video":{"id":"…","title":"…"}|null,"paused":false,
- "timer":{"leftMs":1800000,"totalMs":1800000}|null,"error":{"code":101,"id":"…"}|null}
+ "timer":{"leftMs":1800000,"totalMs":1800000}|null,"error":{"code":101,"id":"…"}|null,"app":true}
 ```
+
+`app` is true when the TV page runs inside the Android app (the phone then shows the kiosk buttons).
 
 The timer is sent as time left, not an end time, so phone and TV clocks never have to agree. A phone counts down locally from the moment it received the message.
 `error.code` is a YouTube player error (`2`, `5`, `100`, `101`, `150`, `153`) or ours: `timesup`, `network`. `101`/`150` mean the video's owner blocks embedding.

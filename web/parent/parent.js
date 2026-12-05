@@ -38,6 +38,7 @@ function render() {
   $('now').textContent = !s ? (online ? 'Waiting for the TV…' : 'TV not connected') : s.video ? (s.paused ? '⏸ ' : '▶ ') + (s.video.title || 'Video ' + s.video.id) : 'Nothing playing';
   $('clock').textContent = !s ? '—' : timesUp ? "Time's up" : running ? clock(leftMs()) : 'No timer';
   $('running').classList.toggle('hide', !running);
+  $('appCard').classList.toggle('hide', !(s && s.app));
   $('pauseBtn').textContent = s && s.paused ? '▶ Resume' : '⏸ Pause';
 
   const banner = $('banner');
@@ -89,6 +90,8 @@ $('pauseBtn').onclick = () => send({ t: st && st.paused ? 'resume' : 'pause' });
 $('stopBtn').onclick = () => send({ t: 'stop' });
 $('startBtn').onclick = () => { const m = parseInt($('minInput').value, 10); if (m >= 1) { startTimer(m); $('minInput').value = ''; } };
 $('cancelBtn').onclick = () => send({ t: 'timer', op: 'cancel' });
+$('exitKioskBtn').onclick = () => { if (confirm('Leave kiosk mode on the TV for 10 minutes?')) send({ t: 'kiosk', op: 'exit' }); };
+$('resumeKioskBtn').onclick = () => send({ t: 'kiosk', op: 'resume' });
 $('stopNowBtn').onclick = () => { if (confirm('End screen time on the TV now?')) send({ t: 'timer', op: 'stopnow' }); };
 $('paired').addEventListener('click', (e) => {
   const b = e.target.closest('button');

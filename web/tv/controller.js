@@ -9,8 +9,9 @@ const clampMin = (v) => {
   return Number.isFinite(n) && n >= 1 ? Math.min(n, MAX_MIN) : null;
 };
 
-// deps: now() ms clock, loadSaved() -> {timer,timesUp}|null, save(obj), send(stateMsg), player {load(id), stop(), pause(), resume()}
-export function createController({ now = Date.now, loadSaved = () => null, save = () => {}, send = () => {}, player }) {
+// deps: now() ms clock, loadSaved() -> {timer,timesUp}|null, save(obj), send(stateMsg), player {load(id), stop(), pause(), resume()},
+// isApp() true inside the Android TV app, kiosk(op) asks that app to 'exit' kiosk for a while or 'resume' it
+export function createController({ now = Date.now, loadSaved = () => null, save = () => {}, send = () => {}, player, isApp = () => false, kiosk = () => {} }) {
   const saved = loadSaved() || {};
   let timer = saved.timer && Number(saved.timer.endsAt) > 0 ? { endsAt: Number(saved.timer.endsAt), totalMs: Number(saved.timer.totalMs) || 0 } : null;
   let timesUp = !!saved.timesUp;
@@ -34,6 +35,7 @@ export function createController({ now = Date.now, loadSaved = () => null, save 
       paused,
       timer: timer ? { leftMs: Math.max(0, timer.endsAt - now()), totalMs: timer.totalMs } : null,
       error,
+      app: !!isApp(),
     };
   }
   function publish() {
@@ -56,6 +58,7 @@ export function createController({ now = Date.now, loadSaved = () => null, save 
       player.load(m.id);
     },
     stop() { endVideo(); },
+    kiosk(m) { if (isApp() && (m.op === 'exit' || m.op === 'resume')) kiosk(m.op); },
     pause() { if (video && !paused) { paused = true; player.pause(); } },
     resume() { if (video && paused) { paused = false; player.resume(); } },
     timer(m) {
