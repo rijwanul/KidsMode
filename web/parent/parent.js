@@ -24,6 +24,15 @@ function clock(ms) {
   const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = s % 60;
   return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(r).padStart(2, '0');
 }
+const icons = () => { if (window.lucide) window.lucide.createIcons(); };
+let pauseShown = null;
+function setPause(paused) {
+  paused = !!paused;
+  if (paused === pauseShown) return;
+  pauseShown = paused;
+  $('pauseLbl').innerHTML = '<i data-lucide="' + (paused ? 'play' : 'pause') + '"></i> ' + (paused ? 'Resume' : 'Pause');
+  icons();
+}
 function render() {
   const online = room.tv && connState === 'open';
   $('tvPill').textContent = connState !== 'open' ? (connState === 'connecting' ? 'Connecting…' : 'Reconnecting…') : room.tv ? 'TV online' : 'TV offline';
@@ -35,11 +44,11 @@ function render() {
   const s = online ? st : null;
   const timesUp = s && s.screen === 'timesup';
   const running = s && s.timer;
-  $('now').textContent = !s ? (online ? 'Waiting for the TV…' : 'TV not connected') : s.video ? (s.paused ? '⏸ ' : '▶ ') + (s.video.title || 'Video ' + s.video.id) : 'Nothing playing';
-  $('clock').textContent = !s ? '—' : timesUp ? "Time's up" : running ? clock(leftMs()) : 'No timer';
+  $('now').textContent = !s ? (online ? 'Waiting for the TV…' : 'TV not connected') : s.video ? (s.paused ? 'Paused: ' : 'Playing: ') + (s.video.title || 'Video ' + s.video.id) : 'Nothing playing';
+  $('clock').textContent = !s ? '-' : timesUp ? "Time's up" : running ? clock(leftMs()) : 'No timer';
   $('running').classList.toggle('hide', !running);
   $('appCard').classList.toggle('hide', !(s && s.app));
-  $('pauseBtn').textContent = s && s.paused ? '▶ Resume' : '⏸ Pause';
+  setPause(s && s.paused);
 
   const banner = $('banner');
   const key = timesUp ? 'timesup' : s && s.error ? 'err:' + s.error.code + ':' + s.error.id : '';
@@ -49,15 +58,19 @@ function render() {
   banner.innerHTML = '';
   if (timesUp) {
     const b = document.createElement('b');
-    b.textContent = "⏰ Time's up on the TV.";
+    b.innerHTML = '<i data-lucide="alarm-clock"></i> ';
+    b.append("Time's up on the TV.");
     const row = document.createElement('div');
     row.className = 'row';
     row.innerHTML = "<button id='dismissBtn'>Dismiss</button><button class='ghost' data-extend='15'>+15 min</button>";
     banner.append(b, row);
+    icons();
   } else if (s && s.error) {
     const b = document.createElement('b');
-    b.textContent = '⚠️ ' + describeError(s.error.code);
+    b.innerHTML = '<i data-lucide="triangle-alert"></i> ';
+    b.append(describeError(s.error.code));
     banner.append(b);
+    icons();
     if (s.error.id && /^\d+$/.test(String(s.error.code))) {
       const a = document.createElement('a');
       a.href = 'https://www.youtube.com/watch?v=' + encodeURIComponent(s.error.id); a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'Open on YouTube';
@@ -146,3 +159,4 @@ const saved = store.get('parent');
 if (validCode(fromLink)) { $('codeInput').value = fromLink; join(fromLink, true); }
 else if (saved && validCode(saved.code) && saved.expiresAt > Date.now()) join(saved.code, false);
 else if (saved) store.del('parent');
+icons();

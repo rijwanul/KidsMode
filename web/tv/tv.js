@@ -50,10 +50,13 @@ function render(s) {
   $('timesup').classList.toggle('hide', s.screen !== 'timesup');
   renderBadge(s);
 }
+const icons = () => { if (window.lucide) window.lucide.createIcons(); };
 function renderBadge(s) {
   const b = $('badge');
   if (s.screen !== 'playing' || !s.timer) { b.classList.add('hide'); return; }
-  b.textContent = '⏱ ' + timeLeft(s.timer.leftMs) + ' left';
+  b.innerHTML = '<i data-lucide="timer"></i> ';
+  b.append(timeLeft(s.timer.leftMs) + ' left');
+  icons();
   b.classList.remove('hide');
 }
 

@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>KidsMode</title><link rel="icon" href="../icon.svg"><link rel="manifest" href="manifest.webmanifest">
-<meta name="theme-color" content="#0f1b3d"><link rel="stylesheet" href="../shared/km.css"></head>
+<meta name="theme-color" content="#0f1b3d"><link rel="stylesheet" href="../shared/km.css"><script src="https://unpkg.com/lucide@1.88.0/dist/umd/lucide.min.js"></script></head>
 <body><main>
   <img class="logo" src="../icon.svg" alt="">
   <h1>KidsMode</h1>
@@ -22,16 +22,16 @@
     <div id="banner" class="card banner hide" role="alert"></div>
 
     <div class="card">
-      <h2>🎬 Video</h2>
+      <h2><i data-lucide="clapperboard"></i> Video</h2>
       <p id="now">Nothing playing</p>
       <input id="urlInput" class="url" type="text" inputmode="url" autocomplete="off" placeholder="Paste a YouTube link" aria-label="YouTube link">
       <p id="vmsg" class="err" role="alert"></p>
-      <div class="row"><button id="playBtn">▶ Play on TV</button></div>
-      <div class="row"><button id="pauseBtn" class="ghost">⏸ Pause</button><button id="stopBtn" class="ghost">⏹ Stop video</button></div>
+      <div class="row"><button id="playBtn"><i data-lucide="play"></i> Play on TV</button></div>
+      <div class="row"><button id="pauseBtn" class="ghost"><span id="pauseLbl"><i data-lucide="pause"></i> Pause</span></button><button id="stopBtn" class="ghost"><i data-lucide="square"></i> Stop video</button></div>
     </div>
 
     <div class="card">
-      <h2>⏱ Timer</h2>
+      <h2><i data-lucide="timer"></i> Timer</h2>
       <div id="clock" class="clock">No timer</div>
       <div class="row" id="presets">
         <button class="ghost" data-start="15">15 min</button><button class="ghost" data-start="30">30 min</button>
@@ -45,7 +45,7 @@
     </div>
 
     <div id="appCard" class="card hide">
-      <h2>📺 TV app</h2>
+      <h2><i data-lucide="tv"></i> TV app</h2>
       <p>To change TV settings or update the app, leave kiosk mode for 10 minutes. KidsMode comes back by itself.</p>
       <div class="row"><button class="ghost" id="exitKioskBtn">Leave kiosk for 10 min</button><button class="ghost" id="resumeKioskBtn">Resume kiosk</button></div>
       <p class="small"><a href="#" id="releaseLink">Remove strict lock</a> (only if you set it up; lets the app be uninstalled)</p>
