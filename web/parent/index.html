@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>KidsMode</title><link rel="icon" href="../icon.svg"><link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#0f1b3d"><link rel="stylesheet" href="../shared/km.css"></head>
+<body><main>
+  <img class="logo" src="../icon.svg" alt="">
+  <h1>KidsMode</h1>
+  <section id="join" class="card">
+    <p>Enter the code shown on the TV</p>
+    <input id="codeInput" maxlength="8" autocomplete="off" autocapitalize="characters" inputmode="text" placeholder="ABC DEF" aria-label="TV code">
+    <p id="err" class="err" role="alert"></p>
+    <div class="row"><button id="connectBtn">Connect</button></div>
+  </section>
+  <section id="paired" class="card hide">
+    <p>Connected to TV <b id="codeShown"></b></p>
+    <p><span id="tvPill" class="pill">…</span> <span id="parentsPill" class="pill"></span></p>
+    <p id="meta"></p>
+    <div class="row"><button id="pokeBtn">Poke the TV</button><button id="forgetBtn" class="ghost">Forget this TV</button></div>
+    <ul id="log"></ul>
+  </section>
+</main><script type="module" src="parent.js"></script></body></html>

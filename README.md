@@ -1,0 +1,113 @@
+<div align="center">
+
+<img src="docs/assets/icon.svg" width="120" alt="KidsMode logo">
+
+# KidsMode
+
+**Pick the video. Set the timer. Keep the TV in your hands.**
+A parent's phone controls a kids' Android TV: send a YouTube video, set a screen-time timer, and the TV shows a "time's up" screen that only the parent can clear.
+
+![Status](https://img.shields.io/badge/status-in%20development-orange)
+![Platform](https://img.shields.io/badge/platform-Android%20TV-3DDC84?logo=android&logoColor=white)
+![Kotlin](https://img.shields.io/badge/Kotlin-TV%20shell-7F52FF?logo=kotlin&logoColor=white)
+![Web](https://img.shields.io/badge/controller-web%20%2F%20PWA-4285F4?logo=googlechrome&logoColor=white)
+![Cloudflare](https://img.shields.io/badge/relay-Cloudflare%20Workers-F38020?logo=cloudflare&logoColor=white)
+![YouTube](https://img.shields.io/badge/player-YouTube%20embed-FF0000?logo=youtube&logoColor=white)
+![Views](https://hits.sh/github.com/rijwanul/KidsMode.svg?label=views&color=blue)
+
+</div>
+
+---
+
+## ✨ What it does
+
+| | Feature | Status |
+|---|---|---|
+| 🔗 | **Pair with a code.** The TV shows a 6-character code; the parent types it on their phone. No app to install on the phone. | ✅ done |
+| 👨‍👩‍👧 | **Several parents, one TV.** Up to 8 phones can share the same code and see the same state. | ✅ done |
+| 🕐 | **24-hour pairing.** The phone remembers the TV for 24 hours, then the code expires and a new one is shown. | ✅ done |
+| ▶️ | **Send a YouTube video** to play on the TV. If a video can't be embedded, the parent is told right away. | 🔜 next |
+| ⏱️ | **Timer** with extend, cancel and "stop now". Runs on the TV, so it survives a dropped connection and a restart. | 🔜 next |
+| 🛑 | **"Time's up" screen** with no dismiss button on the TV. Only the phone can clear it. | 🔜 next |
+| 🔒 | **Kiosk mode.** The app is the TV's launcher and reopens itself if it is closed. | 🔜 later |
+
+## 🖼️ Screens
+
+<table>
+<tr>
+<td align="center"><img src="docs/assets/tv-screen.png" width="520" alt="TV pairing screen"><br><sub>📺 TV: the pairing code</sub></td>
+<td align="center"><img src="docs/assets/parent-screen.png" width="200" alt="Parent phone screen"><br><sub>📱 Phone: paired and online</sub></td>
+</tr>
+</table>
+
+## 🧩 How it fits together
+
+```mermaid
+flowchart LR
+  P1["📱 Parent phone<br/>(web page / PWA)"] <-->|WebSocket| W
+  P2["📱 Second parent"] <-->|WebSocket| W
+  W["☁️ Cloudflare Worker<br/>pairing room (Durable Object)"] <-->|WebSocket| T
+  T["📺 Android TV app<br/>Kotlin shell + WebView"] --> Y["▶️ YouTube embed player"]
+  GH["GitHub Pages<br/>serves the web pages"] -.loads.-> P1
+  GH -.loads.-> T
+```
+
+```mermaid
+sequenceDiagram
+  participant TV as 📺 TV
+  participant W as ☁️ Room
+  participant P as 📱 Parent
+  TV->>W: connect as TV (code K7M2QX + secret key)
+  W-->>TV: room: 0 parents
+  P->>W: connect with code K7M2QX
+  W-->>P: room: TV online, 1 parent (+ last TV state)
+  W-->>TV: room: 1 parent
+  P->>W: command (play, timer…)
+  W->>TV: command
+  TV-->>W: state (what is on screen)
+  W-->>P: state
+```
+
+- The **TV page and the TV app are the same web page.** The Android app is a thin shell that opens it, so most updates arrive through GitHub Pages with no re-installing.
+- The **timer runs on the TV**, not the phone. The Worker only carries commands and status.
+- The **code is the password**, valid for 24 hours. A TV's secret key stops anyone else from taking over its room.
+
+## 🗂️ Repository layout
+
+```
+KidsMode/
+├── web/                 static site (GitHub Pages)
+│   ├── index.html       landing: "I'm a parent" / "This is the TV"
+│   ├── tv/              TV page: pairing code, player, timer
+│   ├── parent/          phone page (installable PWA)
+│   └── shared/          WebSocket client and styles
+├── tv-app/              Android TV shell (Kotlin)      ← Phase 3
+├── docs/                plan, protocol, screenshots
+└── .github/workflows/   Pages deploy (APK build comes with the TV app)
+```
+
+The relay lives in the shared Cloudflare worker as project `KidsMode_km` (route `/km/*`), not in this repo.
+
+## 🚀 Try it
+
+1. Open the **TV page** on a screen: `…/tv/`. It shows a code.
+2. Open the **parent page** on a phone: `…/parent/`, enter the code, tap **Connect**.
+3. Tap **Poke the TV**. The TV answers, and the phone shows *TV online* and the number of parents connected.
+
+Run it locally: serve `web/` (`python3 -m http.server 8080`) and open `http://localhost:8080/tv/?api=ws://localhost:8787` with the Worker running locally. The `?api=` override only works on `localhost`.
+
+## 🛣️ Roadmap
+
+- [x] **Phase 1: pairing.** Code on the TV, parents join, up to 8 parents, 24 hour lifetime, auto-reconnect.
+- [ ] **Phase 2: playback and timer.** YouTube links, embed-blocked alert, timer controls, "time's up" screen.
+- [ ] **Phase 3: Android TV app.** WebView shell, default launcher, relaunch on close, start on boot. Signed APK built by GitHub Actions.
+- [ ] **Phase 4: polish.** Optional stricter kiosk (device owner), nearby-TV list, README screenshots of the full flow.
+
+## 📖 More
+
+- [`docs/plan.md`](docs/plan.md): decisions and the kiosk approach
+- [`docs/protocol.md`](docs/protocol.md): messages between the TV, the Worker and the phones
+
+---
+
+<div align="center"><sub>Built for one family's living room. Parent-controlled, no accounts, no tracking.</sub></div>
