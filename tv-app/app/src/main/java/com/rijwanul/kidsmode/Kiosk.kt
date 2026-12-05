@@ -1,5 +1,7 @@
 package com.rijwanul.kidsmode
 
+import android.app.admin.DevicePolicyManager
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.os.Build
@@ -32,4 +34,21 @@ object Kiosk {
 
     fun launchIntent(c: Context): Intent =
         Intent(c, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+
+    private fun dpm(c: Context) = c.getSystemService(Context.DEVICE_POLICY_SERVICE) as DevicePolicyManager
+
+    /** True only after the optional one-time `adb shell dpm set-device-owner` step. */
+    fun isDeviceOwner(c: Context): Boolean = dpm(c).isDeviceOwnerApp(c.packageName)
+
+    /** Strict mode: allow KidsMode to lock the TV to itself (no Home, no recents, no status bar). */
+    fun allowLockTask(c: Context) {
+        val admin = ComponentName(c, KidsAdminReceiver::class.java)
+        dpm(c).setLockTaskPackages(admin, arrayOf(c.packageName))
+        if (Build.VERSION.SDK_INT >= 28) dpm(c).setLockTaskFeatures(admin, DevicePolicyManager.LOCK_TASK_FEATURE_NONE)
+    }
+
+    /** Hands the device-owner role back, so the app can be uninstalled. Only does anything in strict mode. */
+    fun releaseDeviceOwner(c: Context) {
+        if (isDeviceOwner(c)) dpm(c).clearDeviceOwnerApp(c.packageName)
+    }
 }

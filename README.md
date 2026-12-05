@@ -23,13 +23,13 @@ A parent's phone controls a kids' Android TV: send a YouTube video, set a screen
 
 | | Feature | Status |
 |---|---|---|
-| 🔗 | **Pair with a code.** The TV shows a 6-character code; the parent types it on their phone. No app to install on the phone. | ✅ done |
+| 🔗 | **Pair with a code or a QR scan.** The TV shows a 6-character code and a QR code; the parent types the code or scans the QR on their phone. No app to install on the phone. | ✅ done |
 | 👨‍👩‍👧 | **Several parents, one TV.** Up to 8 phones can share the same code and see the same state. | ✅ done |
 | 🕐 | **24-hour pairing.** The phone remembers the TV for 24 hours, then the code expires and a new one is shown. | ✅ done |
 | ▶️ | **Send a YouTube video** to play on the TV. If a video can't be embedded, the parent is told right away. | ✅ done |
 | ⏱️ | **Timer** with extend, cancel and "stop now". Runs on the TV, so it survives a dropped connection and a restart. | ✅ done |
 | 🛑 | **"Time's up" screen** with no dismiss button on the TV. Only the phone can clear it. | ✅ done |
-| 🔒 | **Kiosk mode.** The app is the TV's Home app, reopens itself if it is closed and starts on boot. Built, not yet tried on a real TV. | 🟡 built |
+| 🔒 | **Kiosk mode.** The app is the TV's Home app, reopens itself if it is closed and starts on boot. Optional strict lock-task mode. Built, not yet tried on a real TV. | 🟡 built |
 
 ## 🖼️ Screens
 
@@ -71,7 +71,7 @@ sequenceDiagram
 
 - The **TV page and the TV app are the same web page.** The Android app is a thin shell that opens it, so most updates arrive through GitHub Pages with no re-installing.
 - The **timer runs on the TV**, not the phone. The Worker only carries commands and status.
-- The **code is the password**, valid for 24 hours. A TV's secret key stops anyone else from taking over its room.
+- The **code is the password**, valid for 24 hours, shown only on the TV. A TV's secret key stops anyone else from taking over its room.
 
 ## 🗂️ Repository layout
 
@@ -81,7 +81,8 @@ KidsMode/
 │   ├── index.html       landing: "I'm a parent" / "This is the TV"
 │   ├── tv/              TV page: pairing code, player, timer
 │   ├── parent/          phone page (installable PWA)
-│   └── shared/          WebSocket client and styles
+│   ├── shared/          WebSocket client, YouTube helpers, styles
+│   └── vendor/          QR code generator (MIT)
 ├── tv-app/              Android TV shell (Kotlin, Gradle)
 ├── docs/                plan, protocol, screenshots
 └── .github/workflows/   Pages deploy, tests, signed APK build
@@ -91,8 +92,8 @@ The relay lives in the shared Cloudflare worker as project `KidsMode_km` (route 
 
 ## 🚀 Try it
 
-1. Open the **TV page** on a screen: `…/tv/`. It shows a code.
-2. Open the **parent page** on a phone: `…/parent/`, enter the code, tap **Connect**.
+1. Open the **TV page** on a screen: `…/tv/`. It shows a code and a QR code.
+2. On a phone, scan the QR code (or open `…/parent/`, enter the code and tap **Connect**).
 3. Paste a YouTube link and tap **Play on TV**, or tap a timer preset. The phone shows *TV online* and how many parents are connected.
 
 Run it locally: serve `web/` (`python3 -m http.server 8080`) and open `http://localhost:8080/tv/?api=ws://localhost:8787` with the Worker running locally. The `?api=` override only works on `localhost`.
@@ -108,7 +109,8 @@ Run it locally: serve `web/` (`python3 -m http.server 8080`) and open `http://lo
 - [x] **Phase 1: pairing.** Code on the TV, parents join, up to 8 parents, 24 hour lifetime, auto-reconnect.
 - [x] **Phase 2: playback and timer.** YouTube links, embed-blocked alert, timer controls, "time's up" screen.
 - [x] **Phase 3: Android TV app.** WebView shell, Home app, relaunch on close, start on boot, signed APK built by GitHub Actions. *(Builds and is checked; the on-TV test is still to do.)*
-- [ ] **Phase 4: polish.** Optional stricter kiosk (device owner), nearby-TV list, README screenshots of the full flow.
+- [x] **Phase 4: polish.** QR pairing, optional strict kiosk (device owner), docs and screenshots.
+- [ ] **Next:** try it on the real TV and fix what that shows. Make the repo public and turn on Pages.
 
 ## 📖 More
 

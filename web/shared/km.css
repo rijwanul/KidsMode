@@ -43,3 +43,10 @@ h2 { margin: 0 0 8px; font-size: 1.1rem; text-align: left; }
 .thumb { width: 100%; border-radius: 12px; margin-top: 8px; }
 section.stack > .card { text-align: left; }
 section.stack p { text-align: left; }
+
+.pair { display: flex; align-items: center; justify-content: center; gap: 4vw; }
+.qr { width: min(18vw, 26vh); background: #fff; border-radius: 16px; padding: 8px; flex: none; }
+.qr svg { width: 100%; height: auto; display: block; }
+@media (max-width: 800px) { .pair { flex-direction: column; } .qr { width: 40vw; } }
+.small { font-size: .85rem; } .small a { color: var(--mute); }
+body.tv .code { font-size: min(9vw, 16vh, 7rem); }

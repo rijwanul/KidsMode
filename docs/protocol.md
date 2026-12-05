@@ -31,7 +31,7 @@ The TV's latest `{"t":"state",...}` is stored and sent to each phone that joins.
 | `{"t":"timer","op":"cancel"}` | remove the timer |
 | `{"t":"timer","op":"stopnow"}` | end screen time immediately (time's up) |
 | `{"t":"timer","op":"dismiss"}` | clear the time's up screen (only a phone can) |
-| `{"t":"kiosk","op":"exit"}` / `{"t":"kiosk","op":"resume"}` | Android app only: leave kiosk for 10 minutes (opens TV Settings) / come back |
+| `{"t":"kiosk","op":"exit"}` / `"resume"` / `"release"` | Android app only: leave kiosk for 10 minutes (opens TV Settings) / come back / hand back strict mode so the app can be uninstalled |
 
 **TV to phones**
 

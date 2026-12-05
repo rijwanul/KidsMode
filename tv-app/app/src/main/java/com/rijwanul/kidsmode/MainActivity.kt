@@ -67,13 +67,30 @@ class MainActivity : Activity() {
             when (message.data) {
                 "exit" -> leaveKiosk()
                 "resume" -> Kiosk.resume(this)
+                "release" -> runOnUiThread { stopLock(); Kiosk.releaseDeviceOwner(this) }
             }
         }
+    }
+
+    // strict mode only: lock the TV to this app while kiosk is on
+    private fun lockIfStrict() {
+        if (!Kiosk.isDeviceOwner(this) || Kiosk.isPaused(this)) return
+        try {
+            Kiosk.allowLockTask(this)
+            startLockTask()
+        } catch (_: Exception) {
+            // not allowed on this TV: the normal kiosk behavior still applies
+        }
+    }
+
+    private fun stopLock() {
+        try { stopLockTask() } catch (_: Exception) { /* not locked */ }
     }
 
     private fun leaveKiosk() {
         runOnUiThread {
             Kiosk.pauseFor(this)
+            stopLock()
             try {
                 startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             } catch (_: Exception) {
@@ -120,6 +137,7 @@ class MainActivity : Activity() {
         web.resumeTimers()
         hideBars()
         if (Build.VERSION.SDK_INT >= 27) setShowWhenLocked(true)
+        lockIfStrict()
     }
 
     // the video stops when the app leaves the screen; the timer is computed from the clock, so it is not fooled
