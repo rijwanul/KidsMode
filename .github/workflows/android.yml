@@ -50,7 +50,8 @@ jobs:
       - name: Check the signature
         run: |
           APK=tv-app/app/build/outputs/apk/release/app-release.apk
-          "$ANDROID_HOME"/build-tools/*/apksigner verify --print-certs "$APK" | grep -E "Signer #1 certificate (DN|SHA-256)"
+          APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1) # several build-tools versions are installed
+          "$APKSIGNER" verify --print-certs "$APK" | grep -E "Signer #1 certificate (DN|SHA-256)"
           cp "$APK" KidsMode-TV.apk
           rm -f "$RUNNER_TEMP/kidsmode.jks"
 
