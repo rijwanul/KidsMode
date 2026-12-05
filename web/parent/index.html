@@ -11,11 +11,37 @@
     <p id="err" class="err" role="alert"></p>
     <div class="row"><button id="connectBtn">Connect</button></div>
   </section>
-  <section id="paired" class="card hide">
-    <p>Connected to TV <b id="codeShown"></b></p>
-    <p><span id="tvPill" class="pill">…</span> <span id="parentsPill" class="pill"></span></p>
-    <p id="meta"></p>
-    <div class="row"><button id="pokeBtn">Poke the TV</button><button id="forgetBtn" class="ghost">Forget this TV</button></div>
-    <ul id="log"></ul>
+
+  <section id="paired" class="stack hide">
+    <div class="card">
+      <p>TV <b id="codeShown"></b> &nbsp;<span id="tvPill" class="pill">…</span> <span id="parentsPill" class="pill"></span></p>
+      <p id="meta"></p>
+      <div class="row"><button id="forgetBtn" class="ghost">Forget this TV</button></div>
+    </div>
+
+    <div id="banner" class="card banner hide" role="alert"></div>
+
+    <div class="card">
+      <h2>🎬 Video</h2>
+      <p id="now">Nothing playing</p>
+      <input id="urlInput" class="url" type="text" inputmode="url" autocomplete="off" placeholder="Paste a YouTube link" aria-label="YouTube link">
+      <p id="vmsg" class="err" role="alert"></p>
+      <div class="row"><button id="playBtn">▶ Play on TV</button></div>
+      <div class="row"><button id="pauseBtn" class="ghost">⏸ Pause</button><button id="stopBtn" class="ghost">⏹ Stop video</button></div>
+    </div>
+
+    <div class="card">
+      <h2>⏱ Timer</h2>
+      <div id="clock" class="clock">No timer</div>
+      <div class="row" id="presets">
+        <button class="ghost" data-start="15">15 min</button><button class="ghost" data-start="30">30 min</button>
+        <button class="ghost" data-start="45">45 min</button><button class="ghost" data-start="60">60 min</button>
+      </div>
+      <div class="row"><input id="minInput" class="min" type="number" min="1" max="480" inputmode="numeric" placeholder="min" aria-label="Minutes"><button id="startBtn">Start timer</button></div>
+      <div class="row" id="running">
+        <button class="ghost" data-extend="5">+5</button><button class="ghost" data-extend="15">+15</button>
+        <button class="ghost" id="cancelBtn">Cancel timer</button><button class="ghost" id="stopNowBtn">Stop now</button>
+      </div>
+    </div>
   </section>
 </main><script type="module" src="parent.js"></script></body></html>

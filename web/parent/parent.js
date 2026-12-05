@@ -1,43 +1,115 @@
-import { TTL_MS, normalizeCode, validCode, formatCode, store, connect, timeLeft } from '../shared/km.js';
+import { normalizeCode, validCode, formatCode, store, connect, timeLeft } from '../shared/km.js';
+import { parseVideoId, describeError, checkEmbeddable } from '../shared/yt.js';
 
 const $ = (id) => document.getElementById(id);
-let conn = null, room = { tv: false, parents: 0, expiresAt: null }, shownCode = '';
+let conn = null, room = { tv: false, parents: 0, expiresAt: null };
+let st = null; // the TV's latest state, with the time we received it
+let connState = 'connecting';
+let bannerKey = null;
 
-function log(text) {
-  const li = document.createElement('li');
-  li.textContent = new Date().toLocaleTimeString() + '  ' + text;
-  $('log').prepend(li);
-  while ($('log').children.length > 20) $('log').lastChild.remove();
-}
 function show(paired) { $('join').classList.toggle('hide', paired); $('paired').classList.toggle('hide', !paired); }
-function render() {
-  $('tvPill').textContent = room.tv ? 'TV online' : 'TV offline';
-  $('tvPill').className = 'pill ' + (room.tv ? 'ok' : 'bad');
-  $('parentsPill').textContent = room.parents + (room.parents === 1 ? ' parent' : ' parents') + ' connected';
-  if (room.expiresAt) $('meta').textContent = 'Paired for another ' + timeLeft(room.expiresAt - Date.now());
-}
 function forget(message) {
   if (conn) conn.close();
-  conn = null;
+  conn = null; st = null;
   store.del('parent');
   show(false);
   $('err').textContent = message || '';
 }
+const send = (m) => conn && conn.send(m);
 
+// ---- drawing -------------------------------------------------------------------------------
+function leftMs() { return st && st.timer ? Math.max(0, st.timer.leftMs - (performance.now() - st.rx)) : 0; }
+function clock(ms) {
+  const s = Math.ceil(ms / 1000);
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = s % 60;
+  return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(r).padStart(2, '0');
+}
+function render() {
+  const online = room.tv && connState === 'open';
+  $('tvPill').textContent = connState !== 'open' ? (connState === 'connecting' ? 'Connecting…' : 'Reconnecting…') : room.tv ? 'TV online' : 'TV offline';
+  $('tvPill').className = 'pill ' + (online ? 'ok' : 'bad');
+  $('parentsPill').textContent = room.parents + (room.parents === 1 ? ' parent' : ' parents');
+  if (room.expiresAt) $('meta').textContent = 'Paired for another ' + timeLeft(room.expiresAt - Date.now());
+  for (const b of document.querySelectorAll('#paired button:not(#forgetBtn)')) b.disabled = !online;
+
+  const s = online ? st : null;
+  const timesUp = s && s.screen === 'timesup';
+  const running = s && s.timer;
+  $('now').textContent = !s ? (online ? 'Waiting for the TV…' : 'TV not connected') : s.video ? (s.paused ? '⏸ ' : '▶ ') + (s.video.title || 'Video ' + s.video.id) : 'Nothing playing';
+  $('clock').textContent = !s ? '—' : timesUp ? "Time's up" : running ? clock(leftMs()) : 'No timer';
+  $('running').classList.toggle('hide', !running);
+  $('pauseBtn').textContent = s && s.paused ? '▶ Resume' : '⏸ Pause';
+
+  const banner = $('banner');
+  const key = timesUp ? 'timesup' : s && s.error ? 'err:' + s.error.code + ':' + s.error.id : '';
+  if (key === bannerKey) return; // redraw only on change, so a tap is never lost to a refresh
+  bannerKey = key;
+  banner.className = 'card banner' + (timesUp ? ' timesup-banner' : '') + (key ? '' : ' hide');
+  banner.innerHTML = '';
+  if (timesUp) {
+    const b = document.createElement('b');
+    b.textContent = "⏰ Time's up on the TV.";
+    const row = document.createElement('div');
+    row.className = 'row';
+    row.innerHTML = "<button id='dismissBtn'>Dismiss</button><button class='ghost' data-extend='15'>+15 min</button>";
+    banner.append(b, row);
+  } else if (s && s.error) {
+    const b = document.createElement('b');
+    b.textContent = '⚠️ ' + describeError(s.error.code);
+    banner.append(b);
+    if (s.error.id && /^\d+$/.test(String(s.error.code))) {
+      const a = document.createElement('a');
+      a.href = 'https://www.youtube.com/watch?v=' + encodeURIComponent(s.error.id); a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'Open on YouTube';
+      a.style.cssText = 'display:block;margin-top:8px;color:var(--accent)';
+      banner.append(a);
+    }
+  }
+}
+
+// ---- actions -------------------------------------------------------------------------------
+async function playVideo() {
+  const id = parseVideoId($('urlInput').value);
+  $('vmsg').textContent = '';
+  if (!id) { $('vmsg').textContent = 'That is not a YouTube video link.'; return; }
+  $('playBtn').disabled = true;
+  const info = await checkEmbeddable(id); // catches "owner blocks embedding" before the TV even tries
+  $('playBtn').disabled = false;
+  if (info.ok === false) {
+    $('vmsg').textContent = info.reason === 'noembed' ? describeError(101) : describeError(100);
+    return;
+  }
+  send({ t: 'play', id, title: info.title || '' });
+  $('urlInput').value = '';
+}
+function startTimer(min) { send({ t: 'timer', op: 'start', min }); }
+
+$('playBtn').onclick = playVideo;
+$('urlInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') playVideo(); });
+$('pauseBtn').onclick = () => send({ t: st && st.paused ? 'resume' : 'pause' });
+$('stopBtn').onclick = () => send({ t: 'stop' });
+$('startBtn').onclick = () => { const m = parseInt($('minInput').value, 10); if (m >= 1) { startTimer(m); $('minInput').value = ''; } };
+$('cancelBtn').onclick = () => send({ t: 'timer', op: 'cancel' });
+$('stopNowBtn').onclick = () => { if (confirm('End screen time on the TV now?')) send({ t: 'timer', op: 'stopnow' }); };
+$('paired').addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  if (b.dataset.start) startTimer(+b.dataset.start);
+  else if (b.dataset.extend) send({ t: 'timer', op: 'extend', min: +b.dataset.extend });
+  else if (b.id === 'dismissBtn') send({ t: 'timer', op: 'dismiss' });
+});
+
+// ---- pairing -------------------------------------------------------------------------------
 function join(code, firstTime) {
   if (conn) conn.close();
-  shownCode = code;
   $('codeShown').textContent = formatCode(code);
   conn = connect({ code, role: 'parent' }, {
-    onState(st) {
-      if (st !== 'open') { $('tvPill').textContent = st === 'connecting' ? 'Connecting…' : 'Reconnecting…'; $('tvPill').className = 'pill bad'; }
-    },
+    onState(s) { connState = s; if (s === 'open') send({ t: 'sync' }); render(); },
     onMessage(m) {
       if (m.t === 'room') {
         if (firstTime) { store.set('parent', { code, pairedAt: Date.now(), expiresAt: m.expiresAt }); firstTime = false; }
-        room = m; show(true); render();
-      } else if (m.t === 'poked') log('The TV answered');
-      else if (m.t === 'state') log('TV screen: ' + (m.screen || 'unknown'));
+        room = m; show(true);
+      } else if (m.t === 'state') st = { ...m, rx: performance.now() };
+      render();
     },
     onFatal(c, reason) {
       const text = { no_tv: 'No TV is using this code. Check the code on the TV.', room_full: 'This TV already has 8 parents connected.', expired: 'This code has expired. Enter the new code from the TV.', code_taken: 'Something went wrong with this code.', bad_key: 'Something went wrong with this code.', replaced: 'Disconnected.' }[reason];
@@ -53,9 +125,8 @@ $('connectBtn').onclick = () => {
   join(code, true);
 };
 $('codeInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('connectBtn').click(); });
-$('pokeBtn').onclick = () => { log(conn && conn.send({ t: 'poke' }) ? 'Poked the TV…' : 'Not connected yet'); };
 $('forgetBtn').onclick = () => forget('');
-setInterval(render, 30000);
+setInterval(render, 1000);
 
 // pairing lasts up to 24 hours: come back without typing the code again
 const saved = store.get('parent');

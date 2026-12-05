@@ -1,12 +1,20 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>KidsMode TV</title><link rel="icon" href="../icon.svg"><link rel="stylesheet" href="../shared/km.css"></head>
-<body class="tv"><main>
+<body class="tv">
+<main id="home">
   <img class="logo" src="../icon.svg" alt="">
   <h1>KidsMode</h1>
-  <p>On your phone open <b id="site"></b> and enter this code</p>
+  <p id="hint">On your phone open <b id="site"></b> and enter this code</p>
   <div id="code" class="code" aria-live="polite">··· ···</div>
   <p><span id="status" class="pill">Connecting…</span></p>
   <p id="meta"></p>
   <ul id="log"></ul>
-</main><script type="module" src="tv.js"></script></body></html>
+</main>
+<div id="stage" class="stage hide"><div id="player"></div><div id="badge" class="badge hide"></div></div>
+<div id="timesup" class="timesup hide">
+  <img class="logo" src="../icon.svg" alt="">
+  <h1>Time's up</h1>
+  <p>That's all for now. Ask a parent.</p>
+</div>
+<script type="module" src="tv.js"></script></body></html>

@@ -1,0 +1,8 @@
+{
+  "name": "kidsmode",
+  "private": true,
+  "type": "module",
+  "description": "Parent-controlled kids TV: web pages, tests and the Android TV shell.",
+  "scripts": { "test": "node --test \"tests/*.test.mjs\"" },
+  "engines": { "node": ">=20" }
+}
