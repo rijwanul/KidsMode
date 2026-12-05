@@ -126,3 +126,22 @@ test('a phone can ask for fresh state', () => {
   e.c.handle({ t: 'sync' });
   assert.equal(e.last().timer.leftMs, 9 * 60000);
 });
+
+test('kiosk commands reach the Android app only, and only the two known ones', () => {
+  const asked = [];
+  const mk = (isApp) => {
+    const sent = [];
+    const c = createController({ now: () => 1, send: (m) => sent.push(m), player: { load() {}, stop() {}, pause() {}, resume() {} }, isApp: () => isApp, kiosk: (op) => asked.push(op) });
+    return { c, sent };
+  };
+  const inApp = mk(true);
+  inApp.c.handle({ t: 'kiosk', op: 'exit' });
+  inApp.c.handle({ t: 'kiosk', op: 'resume' });
+  inApp.c.handle({ t: 'kiosk', op: 'format-the-tv' });
+  assert.deepEqual(asked, ['exit', 'resume']);
+  assert.equal(inApp.sent.at(-1).app, true);
+  const inBrowser = mk(false);
+  inBrowser.c.handle({ t: 'kiosk', op: 'exit' });
+  assert.deepEqual(asked, ['exit', 'resume']);
+  assert.equal(inBrowser.sent.at(-1).app, false);
+});

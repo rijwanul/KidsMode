@@ -29,7 +29,7 @@ A parent's phone controls a kids' Android TV: send a YouTube video, set a screen
 | ▶️ | **Send a YouTube video** to play on the TV. If a video can't be embedded, the parent is told right away. | ✅ done |
 | ⏱️ | **Timer** with extend, cancel and "stop now". Runs on the TV, so it survives a dropped connection and a restart. | ✅ done |
 | 🛑 | **"Time's up" screen** with no dismiss button on the TV. Only the phone can clear it. | ✅ done |
-| 🔒 | **Kiosk mode.** The app is the TV's launcher and reopens itself if it is closed. | 🔜 later |
+| 🔒 | **Kiosk mode.** The app is the TV's Home app, reopens itself if it is closed and starts on boot. Built, not yet tried on a real TV. | 🟡 built |
 
 ## 🖼️ Screens
 
@@ -82,9 +82,9 @@ KidsMode/
 │   ├── tv/              TV page: pairing code, player, timer
 │   ├── parent/          phone page (installable PWA)
 │   └── shared/          WebSocket client and styles
-├── tv-app/              Android TV shell (Kotlin)      ← Phase 3
+├── tv-app/              Android TV shell (Kotlin, Gradle)
 ├── docs/                plan, protocol, screenshots
-└── .github/workflows/   Pages deploy (APK build comes with the TV app)
+└── .github/workflows/   Pages deploy, tests, signed APK build
 ```
 
 The relay lives in the shared Cloudflare worker as project `KidsMode_km` (route `/km/*`), not in this repo.
@@ -97,17 +97,25 @@ The relay lives in the shared Cloudflare worker as project `KidsMode_km` (route 
 
 Run it locally: serve `web/` (`python3 -m http.server 8080`) and open `http://localhost:8080/tv/?api=ws://localhost:8787` with the Worker running locally. The `?api=` override only works on `localhost`.
 
+## 📲 Install on the TV
+
+1. On the TV, install **Downloader** and open `github.com/rijwanul/KidsMode/releases/latest/download/KidsMode-TV.apk`.
+2. Open KidsMode, then enter the code it shows on the phone's parent page.
+3. Make KidsMode the Home app and allow "Display over other apps". Steps and limits are in [`docs/kiosk.md`](docs/kiosk.md); how the APK is signed is in [`docs/signing.md`](docs/signing.md).
+
 ## 🛣️ Roadmap
 
 - [x] **Phase 1: pairing.** Code on the TV, parents join, up to 8 parents, 24 hour lifetime, auto-reconnect.
 - [x] **Phase 2: playback and timer.** YouTube links, embed-blocked alert, timer controls, "time's up" screen.
-- [ ] **Phase 3: Android TV app.** WebView shell, default launcher, relaunch on close, start on boot. Signed APK built by GitHub Actions.
+- [x] **Phase 3: Android TV app.** WebView shell, Home app, relaunch on close, start on boot, signed APK built by GitHub Actions. *(Builds and is checked; the on-TV test is still to do.)*
 - [ ] **Phase 4: polish.** Optional stricter kiosk (device owner), nearby-TV list, README screenshots of the full flow.
 
 ## 📖 More
 
 - [`docs/plan.md`](docs/plan.md): decisions and the kiosk approach
 - [`docs/protocol.md`](docs/protocol.md): messages between the TV, the Worker and the phones
+- [`docs/kiosk.md`](docs/kiosk.md): how kiosk mode works and its limits
+- [`docs/signing.md`](docs/signing.md): signing keys and GitHub secrets
 
 ---
 
