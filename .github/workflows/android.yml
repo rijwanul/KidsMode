@@ -51,7 +51,7 @@ jobs:
         run: |
           APK=tv-app/app/build/outputs/apk/release/app-release.apk
           APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1) # several build-tools versions are installed
-          "$APKSIGNER" verify --print-certs "$APK" | grep -E "Signer #1 certificate (DN|SHA-256)"
+          "$APKSIGNER" verify --verbose --print-certs "$APK" 2>&1 | grep -v -E "^(Picked up|WARNING: )"
           cp "$APK" KidsMode-TV.apk
           rm -f "$RUNNER_TEMP/kidsmode.jks"
 
