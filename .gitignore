@@ -1,0 +1,9 @@
+.DS_Store
+node_modules/
+*.jks
+*.keystore
+kidsmode-secrets.json
+tv-app/.gradle/
+tv-app/build/
+tv-app/app/build/
+local.properties

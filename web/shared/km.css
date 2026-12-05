@@ -1,0 +1,27 @@
+:root { --bg:#0f1b3d; --card:#18274f; --ink:#f4f7ff; --mute:#9db0dd; --accent:#ffc83d; --ok:#4ade80; --bad:#fb7185; }
+* { box-sizing: border-box; }
+html, body { margin: 0; min-height: 100%; background: var(--bg); color: var(--ink); font-family: system-ui, "Segoe UI", Roboto, sans-serif; }
+body { display: grid; place-items: center; min-height: 100vh; padding: 16px; }
+main { width: 100%; max-width: 560px; text-align: center; }
+.logo { width: 96px; height: 96px; }
+h1 { margin: 8px 0 4px; font-size: 2rem; }
+p { color: var(--mute); line-height: 1.4; }
+.card { background: var(--card); border-radius: 20px; padding: 20px; margin: 16px 0; }
+.code { font-size: 4rem; font-weight: 800; letter-spacing: .12em; color: var(--accent); font-variant-numeric: tabular-nums; }
+.pill { display: inline-block; padding: 4px 12px; border-radius: 999px; font-size: .9rem; background: #0b1430; }
+.pill.ok { color: var(--ok); } .pill.bad { color: var(--bad); }
+input, button { font: inherit; border-radius: 14px; border: 0; padding: 14px 18px; }
+input { width: 100%; text-align: center; font-size: 1.8rem; letter-spacing: .15em; text-transform: uppercase; background: #0b1430; color: var(--ink); }
+button { background: var(--accent); color: #1b1b1b; font-weight: 700; cursor: pointer; }
+button.ghost { background: transparent; color: var(--mute); border: 1px solid #2d4180; }
+button:disabled { opacity: .5; }
+.row { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-top: 12px; }
+ul { list-style: none; padding: 0; margin: 12px 0 0; text-align: left; font-size: .9rem; color: var(--mute); max-height: 9em; overflow: auto; }
+.err { color: var(--bad); min-height: 1.4em; }
+.hide { display: none; }
+body.tv main { max-width: 1100px; }
+body.tv .code { font-size: min(12vw, 18vh, 9rem); white-space: nowrap; margin: .1em 0; }
+body.tv h1 { font-size: min(3rem, 6vh); margin: 4px 0; }
+body.tv p, body.tv .pill { font-size: 1.4rem; }
+body.tv .logo { width: min(140px, 14vh); height: min(140px, 14vh); }
+a.big { display: block; background: var(--accent); color: #1b1b1b; text-decoration: none; font-weight: 800; font-size: 1.4rem; padding: 22px; border-radius: 18px; margin: 12px 0; }
