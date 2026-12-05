@@ -137,11 +137,12 @@ test('kiosk commands reach the Android app only, and only the two known ones', (
   const inApp = mk(true);
   inApp.c.handle({ t: 'kiosk', op: 'exit' });
   inApp.c.handle({ t: 'kiosk', op: 'resume' });
+  inApp.c.handle({ t: 'kiosk', op: 'release' });
   inApp.c.handle({ t: 'kiosk', op: 'format-the-tv' });
-  assert.deepEqual(asked, ['exit', 'resume']);
+  assert.deepEqual(asked, ['exit', 'resume', 'release']);
   assert.equal(inApp.sent.at(-1).app, true);
   const inBrowser = mk(false);
   inBrowser.c.handle({ t: 'kiosk', op: 'exit' });
-  assert.deepEqual(asked, ['exit', 'resume']);
+  assert.deepEqual(asked, ['exit', 'resume', 'release']);
   assert.equal(inBrowser.sent.at(-1).app, false);
 });

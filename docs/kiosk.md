@@ -28,8 +28,22 @@ adb shell appops set com.rijwanul.kidsmode SYSTEM_ALERT_WINDOW allow
 adb shell cmd package set-home-activity com.rijwanul.kidsmode/.MainActivity
 ```
 
+## Optional: strict mode (lock task)
+
+For a tighter lock, make KidsMode the **device owner**. Then Android's lock task mode hides the Home button, recents and status bar and keeps the TV on the app. It needs a one-time `adb` step on a TV that has **no accounts added** (remove the Google account first, or factory-reset):
+
+```
+adb shell dpm set-device-owner com.rijwanul.kidsmode/.KidsAdminReceiver
+```
+
+Open KidsMode again and it locks itself in. Notes:
+
+- "Leave kiosk for 10 min" on the phone unlocks it for a while (and opens Settings); the lock comes back afterwards.
+- A device-owner app cannot be uninstalled until it gives the role back. Use **Remove strict lock** on the phone's parent page first (under TV app), then uninstall normally.
+- If you never run that command, nothing changes: the app just uses the normal kiosk behavior above.
+
 ## Known limits
 
 - The TV's own power button and standby cannot be blocked.
-- A very determined child with a remote can still try other routes (for example the TV's input or settings buttons on some models). A stricter "lock task" mode needs the app to be the device owner, which is a one-time `adb` step on a TV with no accounts. It is not implemented.
+- A very determined child with a remote can still try other routes (for example the TV's input or settings buttons on some models). Strict mode above closes most of these routes, but it needs the one-time `adb` step.
 - Whether the watchdog may bring the app back depends on the Android version and the overlay permission above.
