@@ -1,5 +1,5 @@
 import { APP_V, TTL_MS, OWNED_TTL_MS, randomCode, randomKey, formatCode, store, connect, timeLeft, clockText, spoken, brief } from '../shared/km.js';
-import { celebrateSound, confetti } from './fx.js';
+import { celebrateSound, effect } from './fx.js';
 import { createController } from './controller.js';
 
 const $ = (id) => document.getElementById(id);
@@ -10,6 +10,7 @@ $('site').textContent = location.host + location.pathname.replace(/tv\/?$/, '');
 // the remote cannot skip anything; only the first-run setup screen may use the arrow keys and OK
 document.addEventListener('keydown', (e) => {
   e.preventDefault();
+  if (keeping) { hideOverlays(); return; } // a message set to "keep open" closes on any remote button
   if ($('setup').classList.contains('hide')) return;
   const btns = [...document.querySelectorAll('#setup button:not(:disabled)')];
   const i = btns.indexOf(document.activeElement);
@@ -80,13 +81,13 @@ $('setupDone').onclick = () => {
 };
 
 // ---- greeting, extra time, rewards and messages (shown on top of whatever is on screen) ----------------------
-let toastTimer = 0, stopConfetti = null, rewardTimer = 0;
-function toast(text, ms = 8000) {
-  $('reward').classList.add('hide');
-  $('toastText').textContent = text;
-  $('toast').classList.remove('hide');
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => $('toast').classList.add('hide'), ms);
+const KEEP_MAX_MS = 60 * 60 * 1000; // "keep open" ends by itself after an hour if nobody presses a key
+let overlayTimer = 0, stopFx = null, keeping = false;
+function hideOverlays() {
+  clearTimeout(overlayTimer);
+  if (stopFx) stopFx();
+  stopFx = null; keeping = false;
+  $('toast').classList.add('hide'); $('reward').classList.add('hide');
 }
 // a different look each time: child-friendly fonts (kept in vendor/fonts), each on its own plain colour
 const REWARD_LOOKS = [
@@ -94,12 +95,39 @@ const REWARD_LOOKS = [
   { font: 'Bubblegum Sans', bg: '#0f766e', color: '#fff3b0' }, { font: 'Lilita One', bg: '#b45309', color: '#ffffff' },
   { font: 'Boogaloo', bg: '#4c1d95', color: '#fde68a' }, { font: 'Baloo 2', bg: '#9f1239', color: '#ffe4a3' },
 ];
+const BN_FONTS = ['Noto Serif Bengali', 'Baloo Da 2', 'Atma', 'Galada', 'Hind Siliguri'];
 let lastLook = -1;
-function reward(name, points) {
-  $('toast').classList.add('hide');
+function randomLook() {
   let i; do { i = Math.floor(Math.random() * REWARD_LOOKS.length); } while (i === lastLook);
   lastLook = i;
-  const look = REWARD_LOOKS[i];
+  return REWARD_LOOKS[i];
+}
+// Bengali letters and no English letters (digits and punctuation do not count)
+const bengaliOnly = (t) => /[\u0980-\u09FF]/.test(t) && !/[A-Za-z]/.test(t);
+const stack = (f) => "'" + f + "', 'Noto Serif Bengali', system-ui, sans-serif";
+// o: {ms, keep, random, effect, emojis}
+function toast(text, o = {}) {
+  hideOverlays();
+  const el = $('toast'), t = $('toastText');
+  el.style.background = ''; t.style.fontFamily = ''; t.style.color = '';
+  let font = '';
+  if (bengaliOnly(text)) font = "'Noto Serif Bengali', serif";
+  if (o.random) {
+    const look = randomLook();
+    el.style.background = look.bg; t.style.color = look.color;
+    font = bengaliOnly(text) ? stack(BN_FONTS[Math.floor(Math.random() * BN_FONTS.length)]) : stack(look.font);
+  }
+  t.style.fontFamily = font;
+  t.textContent = text;
+  el.classList.remove('hide');
+  const ms = o.keep ? KEEP_MAX_MS : o.ms || 8000;
+  keeping = !!o.keep;
+  stopFx = o.effect && o.effect !== 'none' ? effect($('toastFx'), o.effect, ms, o.emojis || []) : null;
+  overlayTimer = setTimeout(hideOverlays, ms);
+}
+function reward(name, points, keep) {
+  hideOverlays();
+  const look = randomLook();
   $('reward').style.background = look.bg;
   $('rewardText').style.fontFamily = "'" + look.font + "', system-ui, sans-serif";
   $('rewardText').style.color = look.color;
@@ -107,16 +135,20 @@ function reward(name, points) {
   $('rewardPts').textContent = 'You have got ' + points + ' points!';
   $('reward').classList.remove('hide');
   celebrateSound(name, points);
-  if (stopConfetti) stopConfetti();
-  stopConfetti = confetti($('confetti'), 6000);
-  clearTimeout(rewardTimer);
-  rewardTimer = setTimeout(() => { $('reward').classList.add('hide'); if (stopConfetti) stopConfetti(); stopConfetti = null; }, 8000);
+  const ms = keep ? KEEP_MAX_MS : 8000;
+  keeping = !!keep;
+  stopFx = effect($('confetti'), 'confetti', keep ? KEEP_MAX_MS : 6000);
+  overlayTimer = setTimeout(hideOverlays, ms);
 }
 function onEvent(ev) {
   if (ev.type === 'extended') {
     toast('Congratulations! You have ' + brief(ev.sec) + ' more to watch this time.' + (ev.remainingSec === null ? '' : ' Total remaining today: ' + brief(ev.remainingSec)));
-  } else if (ev.type === 'reward') reward(ev.name, ev.points);
-  else if (ev.type === 'general') toast(ev.text, 10000); // a plain message: no sound
+  } else if (ev.type === 'reward') reward(ev.name, ev.points, ev.keep);
+  else if (ev.type === 'general') toast(ev.text, { ms: 10000, keep: ev.keep, random: ev.random, effect: ev.effect, emojis: ev.emojis }); // no sound
+  else if (ev.type === 'setupdone') { // setup is finished: greet, then the default timer begins (like after a power-off)
+    const plan = controller.bootPlan();
+    if (plan && !plan.rest) greet(plan, () => controller.bootStart()); else controller.bootStart();
+  }
 }
 // after a full power-off: say hello and count down from 10, then the default timer begins
 const GREET_SEC = 10; // long enough to read the message
@@ -146,6 +178,7 @@ function render(s) {
   renderBadge(s);
 }
 const icons = () => { if (window.lucide) window.lucide.createIcons(); };
+window.addEventListener('lucide-ready', icons); // the icon script loads without holding the page back
 function renderBadge(s) {
   const ht = $('homeTimer');
   if (s.screen === 'home' && s.timer) { ht.textContent = 'Time left: ' + clockText(s.timer.leftMs); ht.classList.remove('hide'); }
@@ -242,3 +275,6 @@ async function checkVersion() {
 }
 setTimeout(checkVersion, 20000);
 setInterval(checkVersion, 10 * 60 * 1000);
+
+// Keep a copy of the page on the TV, so it opens at once even when the Wi-Fi is not up yet right after power-on (see sw.js)
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});

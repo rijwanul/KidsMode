@@ -351,12 +351,12 @@ test('message board: rewards need a good name and 10, 20 or 50 points; general m
   e.c.handle({ t: 'board', kind: 'reward', name: ' Aisha  ', points: 30 });
   assert.equal(e.events.length, 0);
   e.c.handle({ t: 'board', kind: 'reward', name: ' Aisha  ', points: 20 });
-  assert.deepEqual(e.events.at(-1), { type: 'reward', name: 'Aisha', points: 20 });
+  assert.deepEqual(e.events.at(-1), { type: 'reward', name: 'Aisha', points: 20, keep: false });
   assert.deepEqual(e.last().names, ['Aisha']); // saved for next time
   e.c.handle({ t: 'board', kind: 'reward', name: 'All', points: 50 });
   assert.deepEqual(e.last().names, ['Aisha']); // "All" is not a saved name
   e.c.handle({ t: 'board', kind: 'general', text: 'Dinner time!' });
-  assert.deepEqual(e.events.at(-1), { type: 'general', text: 'Dinner time!' });
+  assert.deepEqual(e.events.at(-1), { type: 'general', text: 'Dinner time!', keep: false, random: false, effect: 'none', emojis: [] });
   const n = e.events.length;
   e.c.handle({ t: 'board', kind: 'general', text: '   ' });
   e.c.handle({ t: 'board', kind: 'nope' });
@@ -393,7 +393,7 @@ test('new pair code: needs the parental code, the TV switches and tells the phon
   e.c.handle({ t: 'newcode', pin: '1234' });
   assert.equal(e.replies.at(-1).code, 'NEW234');
   assert.equal(made, 2);
-  assert.equal(e.last().v, 4);
+  assert.equal(e.last().v, 5);
   e.c.handle({ t: 'reload' });
   assert.equal(reloaded, 1);
 });
@@ -439,4 +439,30 @@ test('custom times: any seconds for the default timer and the daily limit', () =
   assert.equal(e.last().defaultSec, MAX_SEC);
   e.c.handle({ t: 'config', dailySec: 99999 }); // over a day: refused
   assert.equal(e.last().dailySec, 5430);
+});
+
+test('message board options: keep open, randomness, effects and custom emoji are checked', () => {
+  const e = mk();
+  e.c.handle({ t: 'board', kind: 'reward', name: 'Aisha', points: 20, keep: true });
+  assert.deepEqual(e.events.at(-1), { type: 'reward', name: 'Aisha', points: 20, keep: true });
+  e.c.handle({ t: 'board', kind: 'reward', name: 'Aisha', points: 20 });
+  assert.equal(e.events.at(-1).keep, false);
+  e.c.handle({ t: 'board', kind: 'general', text: 'আসসালামু আলাইকুম', keep: true, random: true, effect: 'balloons' });
+  assert.deepEqual(e.events.at(-1), { type: 'general', text: 'আসসালামু আলাইকুম', keep: true, random: true, effect: 'balloons', emojis: [] });
+  e.c.handle({ t: 'board', kind: 'general', text: 'Hi', effect: 'emoji', emojis: ' 🎉, ⭐ ,, ' + 'x'.repeat(20) + ',1,2,3,4,5,6,7,8' });
+  assert.deepEqual(e.events.at(-1).emojis, ['🎉', '⭐', '1', '2', '3', '4', '5', '6']); // blanks and too long items are dropped, at most 8
+  e.c.handle({ t: 'board', kind: 'general', text: 'Hi', effect: 'lasers', keep: 'yes', random: 1 });
+  assert.deepEqual(e.events.at(-1), { type: 'general', text: 'Hi', keep: false, random: false, effect: 'none', emojis: [] });
+});
+
+test('finishing setup asks the TV to greet and start the default timer', () => {
+  const e = mk({}, { extra: { settings: {} } });
+  e.c.handle({ t: 'config', done: true, defaultSec: 900 });
+  assert.deepEqual(e.events.at(-1), { type: 'setupdone' });
+  e.c.handle({ t: 'config', done: true }); // only the first time
+  assert.equal(e.events.length, 1);
+  assert.equal(e.last().screen, 'home');
+  assert.deepEqual(e.c.bootPlan(), { sessionSec: 900, remainingSec: null, capped: false });
+  assert.equal(e.c.bootStart(), true);
+  assert.equal(e.last().timer.leftMs, 900000);
 });

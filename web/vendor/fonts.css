@@ -5,3 +5,9 @@
 @font-face { font-family: 'Chewy'; font-weight: 400; font-style: normal; font-display: swap; src: url(fonts/chewy.ttf) format('truetype'); }
 @font-face { font-family: 'Fredoka'; font-weight: 600; font-style: normal; font-display: swap; src: url(fonts/fredoka.ttf) format('truetype'); }
 @font-face { font-family: 'Lilita One'; font-weight: 400; font-style: normal; font-display: swap; src: url(fonts/lilita-one.ttf) format('truetype'); }
+/* Bengali fonts for messages (SIL Open Font License 1.1) */
+@font-face { font-family: 'Atma'; font-weight: 600; font-style: normal; font-display: swap; src: url(fonts/atma.ttf) format('truetype'); }
+@font-face { font-family: 'Baloo Da 2'; font-weight: 700; font-style: normal; font-display: swap; src: url(fonts/baloo-da-2.ttf) format('truetype'); }
+@font-face { font-family: 'Galada'; font-weight: 400; font-style: normal; font-display: swap; src: url(fonts/galada.ttf) format('truetype'); }
+@font-face { font-family: 'Hind Siliguri'; font-weight: 600; font-style: normal; font-display: swap; src: url(fonts/hind-siliguri.ttf) format('truetype'); }
+@font-face { font-family: 'Noto Serif Bengali'; font-weight: 600; font-style: normal; font-display: swap; src: url(fonts/noto-serif-bengali.ttf) format('truetype'); }
