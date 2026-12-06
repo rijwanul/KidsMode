@@ -101,11 +101,26 @@ $('setupDone').onclick = () => {
 // ---- greeting, extra time, rewards and messages (shown on top of whatever is on screen) ----------------------
 const KEEP_MAX_MS = 60 * 60 * 1000; // "keep open" ends by itself after an hour if nobody presses a key
 let overlayTimer = 0, stopFx = null, keeping = false;
+// When the app is stepped aside (the TV shows its own Home screen) a message, reward or nudge still has to be seen: ask the Android app to
+// come to the front while one is up, then go back. Computed from what is on screen after a short pause, so a message replacing another
+// one does not flicker.
+let frontSent = false, frontTimer = 0;
+function syncFront() {
+  if (!window.KidsModeApp) return;
+  clearTimeout(frontTimer);
+  frontTimer = setTimeout(() => {
+    const up = !$('toast').classList.contains('hide') || !$('reward').classList.contains('hide') || !$('nudge').classList.contains('hide');
+    if (up === frontSent) return;
+    frontSent = up;
+    window.KidsModeApp.postMessage(up ? 'front' : 'back');
+  }, 250);
+}
 function hideOverlays() {
   clearTimeout(overlayTimer);
   if (stopFx) stopFx();
   stopFx = null; keeping = false;
   $('toast').classList.add('hide'); $('reward').classList.add('hide');
+  syncFront();
 }
 // a different look each time: child-friendly fonts (kept in vendor/fonts), each on its own plain colour
 const REWARD_LOOKS = [
@@ -138,6 +153,7 @@ function toast(text, o = {}) {
   t.style.fontFamily = font;
   t.textContent = text;
   el.classList.remove('hide');
+  syncFront();
   const ms = o.keep ? KEEP_MAX_MS : o.ms || 8000;
   keeping = !!o.keep;
   stopFx = o.effect && o.effect !== 'none' ? effect($('toastFx'), o.effect, ms, o.emojis || []) : null;
@@ -152,6 +168,7 @@ function reward(name, points, keep) {
   $('rewardWho').textContent = 'Congratulations, ' + (name === 'All' ? 'everyone' : name) + '!';
   $('rewardPts').textContent = 'You have got ' + points + ' points!';
   $('reward').classList.remove('hide');
+  syncFront();
   celebrateSound(name, points);
   const ms = keep ? KEEP_MAX_MS : 8000;
   keeping = !!keep;
@@ -202,13 +219,14 @@ window.addEventListener('lucide-ready', icons); // the icon script loads without
 let nudgeShown = false;
 function renderNudge(s) {
   const n = s.nudge, left = n && n.showLeftMs !== null && n.showLeftMs !== undefined ? n.showLeftMs : null;
-  if (left === null) { if (nudgeShown) { nudgeShown = false; $('nudge').classList.add('hide'); } return; }
+  if (left === null) { if (nudgeShown) { nudgeShown = false; $('nudge').classList.add('hide'); syncFront(); } return; }
   if (!nudgeShown) {
     nudgeShown = true;
     hideOverlays();
     $('nudgeText').textContent = n.msg;
     $('nudgeText').style.fontFamily = bengaliOnly(n.msg) ? "'Noto Serif Bengali', serif" : '';
     $('nudge').classList.remove('hide');
+    syncFront();
     nudgeChime();
   }
   $('nudgeCount').textContent = Math.ceil(left / 1000) + 's';

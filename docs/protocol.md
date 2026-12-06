@@ -86,7 +86,7 @@ While the TV is off, a phone can still change a few settings and the parental co
 
 ## TV page and Android app
 
-The app loads the TV page with `?boot=<number of TV starts>` (Android 7+). A number the page has not seen before means the TV was fully powered off, so the default timer starts (unless a timer is running or time's up is showing). The page tells the app what to do through a small bridge: `pause:<seconds>` (step aside), `resume`, `sticky:on`, `sticky:off`, `release`.
+The app loads the TV page with `?boot=<number of TV starts>` (Android 7+). A number the page has not seen before means the TV was fully powered off, so the default timer starts (unless a timer is running or time's up is showing). The page tells the app what to do through a small bridge: `pause:<seconds>` (step aside), `resume`, `sticky:on`, `sticky:off`, `release`, and `front` and `back` (a message, reward or nudge is on screen while the app is stepped aside: come to the front, then return; best effort, Android may refuse unless the app may display over other apps or is the Home app).
 
 ## Close codes
 
