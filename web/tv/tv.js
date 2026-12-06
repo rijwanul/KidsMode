@@ -272,8 +272,11 @@ if (isBoot) {
 }
 // standby (the remote's power button): the Android app reports the screen going off and on (window.kmScreen). Without that (a browser, or an
 // older app) a long gap between two ticks of this page is taken as standby. Standby counts toward a running timer; a long enough one starts fresh.
+let lastBreakAt = 0;
 function afterBreak(offMs) {
+  if (Date.now() - lastBreakAt < 8000) return; // the page's own check and the app's report can both fire for one standby
   if (!controller.afterBreak(offMs)) return;
+  lastBreakAt = Date.now();
   const plan = controller.bootPlan();
   if (plan && !plan.rest) greet(plan, () => controller.bootStart()); else controller.bootStart();
 }

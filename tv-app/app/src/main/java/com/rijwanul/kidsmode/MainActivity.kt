@@ -1,7 +1,10 @@
 package com.rijwanul.kidsmode
 
 import android.app.Activity
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.graphics.Color
 import android.net.Uri
 import android.os.Build
@@ -32,6 +35,22 @@ class MainActivity : Activity() {
         if (n == null) tvUrl else Uri.parse(tvUrl).buildUpon().appendQueryParameter("boot", n.toString()).build().toString()
     }
 
+    // standby (the remote's power button) is not a restart, so tell the page when the screen goes off and on (and for how long)
+    private var screenOffAt = 0L
+    private val screenReceiver = object : BroadcastReceiver() {
+        override fun onReceive(c: Context, i: Intent) {
+            val js = if (i.action == Intent.ACTION_SCREEN_OFF) {
+                screenOffAt = System.currentTimeMillis()
+                "window.kmScreen&&window.kmScreen('off')"
+            } else {
+                val off = if (screenOffAt > 0L) System.currentTimeMillis() - screenOffAt else 0L
+                screenOffAt = 0L
+                "window.kmScreen&&window.kmScreen('on',$off)"
+            }
+            web.evaluateJavascript(js, null)
+        }
+    }
+
     override fun onCreate(saved: Bundle?) {
         super.onCreate(saved)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -57,6 +76,7 @@ class MainActivity : Activity() {
             }
         }
         installBridge()
+        registerReceiver(screenReceiver, IntentFilter().apply { addAction(Intent.ACTION_SCREEN_OFF); addAction(Intent.ACTION_SCREEN_ON) })
         web.loadUrl(pageUrl)
         setContentView(web)
         web.requestFocus()
@@ -167,6 +187,7 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        try { unregisterReceiver(screenReceiver) } catch (_: Exception) { /* not registered */ }
         web.destroy()
         super.onDestroy()
     }
