@@ -55,3 +55,8 @@ button:disabled { opacity: .45; cursor: default; }
 .unlocked .tools { opacity: .4; pointer-events: none; }
 .unlocked #breakCard { opacity: .4; pointer-events: none; }
 @media (max-width: 380px) { .clock { font-size: 3.2rem; } }
+.userbtn { position: fixed; left: 16px; bottom: 16px; width: 48px; height: 48px; border-radius: 50%; background: #fff; border: 1px solid var(--line); box-shadow: 0 2px 8px rgba(24,33,59,.14); color: var(--ink); display: grid; place-items: center; z-index: 30; }
+.sheet .field.txt { text-align: left; letter-spacing: normal; font-size: 1rem; }
+.wide-chip { width: 100%; margin-top: 14px; }
+.join .small a { color: var(--accent); }
+.names .chip.me { background: #e8f0ff; border-color: #cddcff; }

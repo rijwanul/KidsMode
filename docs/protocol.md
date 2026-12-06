@@ -70,4 +70,8 @@ The app loads the TV page with `?boot=<number of TV starts>` (Android 7+). A num
 
 ## Close codes
 
-`4001` code taken by another TV, `4002` this TV connection was replaced, `4003` bad TV key, `4004` no TV with this code, `4009` 8 parents already, `4010` the 24 hours are over.
+`4001` code taken by another TV, `4002` this TV connection was replaced, `4003` bad TV key, `4004` no TV with this code, `4005` login required (the TV has accounts and this phone has no valid login), `4009` 8 parents already, `4010` the 24 hours are over.
+
+## Accounts (optional)
+
+A TV that has accounts keeps its pairing for 30 days (renewed whenever the TV connects; the TV reconnects every 6 hours). Phones then join with a login: `new WebSocket(url + '&u=<username>', ['km.v1', 'tok.<token>'])`. The TV sends `{"t":"auth","salt","hash"}` (its parental code hash, never relayed) so the server can check the parental code when an account is created or removed. HTTP endpoints under `/km/auth/`: `register`, `login`, `logout`, `remove`, `list` (see the project README in generalCloudflare). Up to 8 accounts per TV, one TV per account. No email and no password reset: create a new account with the TV code and parental code.

@@ -260,6 +260,8 @@ export function createController({
         onEvent(ev);
       }
     },
+    // salt + hash of the parental code, for the room (it checks account sign-ups with it). Never sent to phones.
+    authInfo() { return settings.pin ? { salt: settings.pin.salt, hash: settings.pin.hash } : null; },
     // what the TV would do after a full power-off, without doing it yet: {sessionSec, remainingSec} or {rest:true} or null
     bootPlan() {
       checkClocks();
