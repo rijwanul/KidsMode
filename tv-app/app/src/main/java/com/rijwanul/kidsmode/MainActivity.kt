@@ -9,11 +9,13 @@ import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.util.Log
 import android.view.KeyEvent
 import android.view.View
 import android.view.WindowManager
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -66,6 +68,8 @@ class MainActivity : Activity() {
         super.onCreate(saved)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         web = WebView(this)
+        // keep the page running at full speed while another app (YouTube, say) is on screen, or the timers and the connection stall
+        if (Build.VERSION.SDK_INT >= 26) web.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false)
         web.setBackgroundColor(Color.BLACK)
         with(web.settings) {
             javaScriptEnabled = true
@@ -80,6 +84,13 @@ class MainActivity : Activity() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val u = request.url
                 return !(u.scheme == "https" && u.host == Uri.parse(tvUrl).host)
+            }
+
+            // if Android took the page's process away while it was in the background, start again instead of closing the app
+            override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+                Log.w("KidsMode", "page process gone (crashed=" + detail.didCrash() + ")")
+                runOnUiThread { recreate() }
+                return true
             }
 
             override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
