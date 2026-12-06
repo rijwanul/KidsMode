@@ -6,13 +6,16 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.Color
+import android.graphics.PixelFormat
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.util.Log
+import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
+import android.view.ViewGroup
 import android.view.WindowManager
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
@@ -46,6 +49,10 @@ class MainActivity : Activity() {
     // the screensaver (daydream) keeps the screen on, so it has its own pair of signals
     private var manualOpen = false // opened by hand from the app drawer (not by the watchdog or at boot)
     private var updating = false
+    // the application's window manager, not the activity's: an overlay tied to the activity would go away with it
+    private val overlayWm by lazy { applicationContext.getSystemService(Context.WINDOW_SERVICE) as WindowManager }
+    private var inOverlay = false // the page sits in a tiny window over other apps (the app is behind YouTube, say)
+    private var overlayFull = false
     private var inFront = false // resumed and visible
     private var broughtForward = false // a message or nudge pulled us in front of the TV's Home screen
     private var screenOffAt = 0L
@@ -231,15 +238,79 @@ class MainActivity : Activity() {
     // unless KidsMode may display over other apps or is the Home app)
     private fun bringForward() {
         if (inFront) return
+        if (inOverlay) { overlaySize(true); return } // the page grows over the other app, which keeps playing
         broughtForward = true
         try { startActivity(Kiosk.launchIntent(this)) } catch (_: Exception) { broughtForward = false }
     }
 
     // the message is over: go back to what was on screen, but only if we were the one who came forward and the break is still running
     private fun sendBack() {
+        if (inOverlay) { overlaySize(false); return }
         if (!broughtForward) return
         broughtForward = false
         if (Kiosk.isPaused(this)) openOtherHome()
+    }
+
+    // ---- the page in an overlay window --------------------------------------------------------------------------------------
+    // While another app is on screen the page moves into a 1 pixel window drawn over it (needs "Display over other apps"). An app with
+    // a visible window is rarely removed by Android, and the page is not treated as hidden, so the timers, the nudge and the
+    // connection keep running. For a message or nudge the window grows to the full screen; it never takes focus or touches, so the
+    // other app keeps playing and its remote keeps working.
+    @Suppress("DEPRECATION")
+    private fun overlayParams(full: Boolean): WindowManager.LayoutParams {
+        val type = if (Build.VERSION.SDK_INT >= 26) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY else WindowManager.LayoutParams.TYPE_PHONE
+        val size = if (full) WindowManager.LayoutParams.MATCH_PARENT else 1
+        val p = WindowManager.LayoutParams(
+            size, size, type,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
+            PixelFormat.TRANSLUCENT
+        )
+        p.gravity = Gravity.TOP or Gravity.START
+        return p
+    }
+
+    private fun moveToOverlay() {
+        if (inOverlay || !Kiosk.canOverlay(this)) return
+        try {
+            (web.parent as? ViewGroup)?.removeView(web)
+            overlayWm.addView(web, overlayParams(false))
+            inOverlay = true
+            overlayFull = false
+            web.onResume()
+            web.resumeTimers()
+        } catch (e: Exception) {
+            Log.w("KidsMode", "overlay did not open: " + e.message)
+            inOverlay = false
+            try { (web.parent as? ViewGroup)?.removeView(web); setContentView(web) } catch (_: Exception) { /* nothing more to do */ }
+        }
+    }
+
+    private fun moveToActivity() {
+        if (!inOverlay) return
+        try { overlayWm.removeViewImmediate(web) } catch (_: Exception) { /* already gone */ }
+        inOverlay = false
+        overlayFull = false
+        (web.parent as? ViewGroup)?.removeView(web)
+        setContentView(web)
+        web.requestFocus()
+    }
+
+    private fun overlaySize(full: Boolean) {
+        if (!inOverlay || full == overlayFull) return
+        overlayFull = full
+        try { overlayWm.updateViewLayout(web, overlayParams(full)) } catch (e: Exception) { Log.w("KidsMode", "overlay resize failed: " + e.message) }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        moveToActivity()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        moveToOverlay()
     }
 
     private fun openOtherHome() {
@@ -309,6 +380,7 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         try { unregisterReceiver(screenReceiver) } catch (_: Exception) { /* not registered */ }
+        if (inOverlay) { try { overlayWm.removeViewImmediate(web) } catch (_: Exception) { /* already gone */ }; inOverlay = false }
         web.destroy()
         super.onDestroy()
     }
