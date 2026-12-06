@@ -393,7 +393,50 @@ test('new pair code: needs the parental code, the TV switches and tells the phon
   e.c.handle({ t: 'newcode', pin: '1234' });
   assert.equal(e.replies.at(-1).code, 'NEW234');
   assert.equal(made, 2);
-  assert.equal(e.last().v, 3);
+  assert.equal(e.last().v, 4);
   e.c.handle({ t: 'reload' });
   assert.equal(reloaded, 1);
+});
+
+test('"when no timer is running": locked by default, free on request, time\'s up and a used-up day still lock', () => {
+  const e = mk({ dailySec: 3600 }, { app: true });
+  e.c.publish();
+  assert.equal(e.last().idleFree, false);
+  assert.ok(e.kcalls.includes('sticky:on')); // locked: the app stays in front, no step-aside
+  assert.ok(!e.kcalls.some((k) => k.startsWith('pause:')));
+  e.c.handle({ t: 'config', idleFree: true });
+  assert.equal(e.last().idleFree, true);
+  assert.equal(e.kcalls.at(-1), 'pause:3600'); // free: the app steps aside for an hour at a time
+  e.t += 3600 * 1000; e.c.tick();
+  assert.equal(e.kcalls.at(-1), 'pause:3600'); // and is told again when the hour is over
+  e.c.handle({ t: 'timer', op: 'start', sec: 600 });
+  assert.equal(e.kcalls.at(-1), 'pause:600');
+  e.t += 600 * 1000; e.c.tick();
+  assert.equal(e.last().screen, 'timesup');
+  assert.equal(e.kcalls.at(-1), 'resume'); // time's up always locks
+  e.c.handle({ t: 'timer', op: 'extend', sec: 60 });
+  e.c.handle({ t: 'timer', op: 'cancel' });
+  assert.equal(e.kcalls.at(-1), 'pause:3600'); // no timer again and not locked: free
+  const used = mk({ dailySec: 600, idleFree: true }, { app: true });
+  used.c.handle({ t: 'timer', op: 'start', sec: 600 });
+  used.t += 600 * 1000; used.c.tick();
+  used.c.handle({ t: 'timer', op: 'extend', sec: 30 });
+  used.c.handle({ t: 'timer', op: 'cancel' });
+  assert.equal(used.last().remainingSec, 0);
+  assert.equal(used.kcalls.at(-1), 'resume'); // day used up: locked even though free is on
+  const off = mk({ idleFree: true }, { app: true });
+  off.c.handle({ t: 'config', sticky: false });
+  assert.ok(off.kcalls.includes('sticky:off')); // Sticky off: nothing is locked at all
+  assert.equal(off.kcalls.at(-1), 'resume'); // no step-aside timer is left running
+});
+
+test('custom times: any seconds for the default timer and the daily limit', () => {
+  const e = mk({});
+  e.c.handle({ t: 'config', defaultSec: 450, dailySec: 5430 });
+  assert.equal(e.last().defaultSec, 450);
+  assert.equal(e.last().dailySec, 5430);
+  e.c.handle({ t: 'config', defaultSec: 99999 }); // too long: capped to the 8 hour maximum
+  assert.equal(e.last().defaultSec, MAX_SEC);
+  e.c.handle({ t: 'config', dailySec: 99999 }); // over a day: refused
+  assert.equal(e.last().dailySec, 5430);
 });

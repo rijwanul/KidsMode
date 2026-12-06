@@ -36,8 +36,9 @@ The TV's latest `{"t":"state",...}` is stored and sent to each phone that joins.
 | `{"t":"newcode","pin":"1234"}` | the TV makes a new pairing code (needs the parental code if one is set). Answered with `{"t":"reply","cmd":"newcode","ok":true,"code":"ABC234"}` to every phone; the TV moves to the new room about 0.4 s later, the phones follow. Accounts are moved with `POST /km/auth/recode` (all accounts of the TV) |
 | `{"t":"reload"}` | reload the TV page (a phone sends it when the TV page is out of date) |
 | `{"t":"verify","pin":"1234"}` | only checks the parental code (used by the phone's idle lock); answered with a `reply` |
-| `{"t":"config","defaultSec":1800}` | default timer that starts after the TV has been fully powered off (`0` = none) |
-| `{"t":"config","dailySec":7200}` | daily limit in seconds (`0` = none). Time granted by timers is added up per day (local midnight) and given back if cut short |
+| `{"t":"config","defaultSec":1800}` | default timer that starts after the TV has been fully powered off (`0` = none). Any number of seconds from 1 to 28800; the phone offers a list plus "Custom..." with minutes and seconds |
+| `{"t":"config","idleFree":true}` | when no timer is running: `false` (default) keeps KidsMode in front (locked), `true` lets the kids use the TV. Time's up and a used-up daily limit always lock; it needs Sticky on. The Android app is told to step aside one hour at a time |
+| `{"t":"config","dailySec":7200}` | daily limit in seconds (`0` = none, at most 86400; the phone also offers "Custom..."). Time granted by timers is added up per day (local midnight) and given back if cut short |
 | `{"t":"config","removeName":"Aisha"}` | forget a saved name |
 | `{"t":"pin","pin":"1234","old":"0000"}` | set the parental code (4 digits; changing needs `old`). Answered with a `reply` |
 | `{"t":"unlock","pin":"1234"}` / `{"t":"lock"}` | Unlock: no timer, no limit, Sticky off (needs the code; 5 wrong tries pause everyone for a minute). Lock: back to normal, Sticky on, no code needed |
@@ -49,7 +50,7 @@ The TV's latest `{"t":"state",...}` is stored and sent to each phone that joins.
 **TV to phones**
 
 ```json
-{"t":"state","v":3,"screen":"setup|home|timesup","defaultSec":0,"dailySec":7200,"remainingSec":5400,"sticky":true,"unlocked":false,"pinSet":true,"names":["Aisha"],"offOk":false,
+{"t":"state","v":4,"screen":"setup|home|timesup","defaultSec":0,"dailySec":7200,"remainingSec":5400,"sticky":true,"unlocked":false,"pinSet":true,"names":["Aisha"],"offOk":false,
  "timer":{"leftMs":1800000,"totalMs":1800000}|null,"error":null,"app":true}
 ```
 
