@@ -272,11 +272,11 @@ if (isBoot) {
 }
 // standby (the remote's power button): the Android app reports the screen going off and on (window.kmScreen). Without that (a browser, or an
 // older app) a long gap between two ticks of this page is taken as standby. Standby counts toward a running timer; a long enough one starts fresh.
-let lastBreakAt = 0;
-function afterBreak(offMs) {
-  if (Date.now() - lastBreakAt < 8000) return; // the page's own check and the app's report can both fire for one standby
-  lastBreakAt = Date.now();
-  if (!controller.afterBreak(offMs)) return;
+const lastBreakAt = { off: 0, saver: 0 };
+function afterBreak(offMs, kind = 'off') {
+  if (Date.now() - lastBreakAt[kind] < 8000) return; // the page's own check and the app's report can both fire for one break
+  lastBreakAt[kind] = Date.now();
+  if (!controller.afterBreak(offMs, kind)) return;
   const plan = controller.bootPlan();
   if (plan && !plan.rest) greet(plan, () => controller.bootStart()); else controller.bootStart();
 }
@@ -286,6 +286,16 @@ window.kmScreen = (state, offMs) => {
   controller.screenOff(state === 'off');
   if (state === 'off') screenOffAt = Date.now();
   else { const off = offMs > 0 ? offMs : screenOffAt ? Date.now() - screenOffAt : 0; screenOffAt = 0; lastBeat = Date.now(); if (off > 0) afterBreak(off); }
+};
+// the screensaver (Android's daydream) is reported by the app as 'start' and 'stop' (with how long it ran)
+let saverAt = 0;
+window.kmSaver = (state, ms) => {
+  appReports = true;
+  controller.screensaver(state === 'start');
+  if (state === 'start') { saverAt = Date.now(); return; }
+  const ran = ms > 0 ? ms : saverAt ? Date.now() - saverAt : 0;
+  saverAt = 0; lastBeat = Date.now();
+  if (ran > 0) afterBreak(ran, 'saver');
 };
 document.addEventListener('visibilitychange', () => controller.tick());
 render(controller.snapshot()); // after a restart: show time's up again if it is still on

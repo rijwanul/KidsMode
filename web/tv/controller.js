@@ -64,6 +64,8 @@ export function createController({
     names: Array.isArray(ss.names) ? ss.names.map(cleanName).filter(Boolean).slice(0, MAX_NAMES) : [],
     // fresh start after a break (power-off at the wall or standby): after this many seconds off, a new default session begins
     fresh: { on: ss.fresh ? ss.fresh.on !== false : true, afterSec: ss.fresh && Number.isFinite(Number(ss.fresh.afterSec)) ? Math.min(Math.max(0, Math.round(Number(ss.fresh.afterSec))), 86400 * 2) : 600 },
+    // fresh start after the screensaver (standby): same idea, its own switch and length
+    saver: { on: ss.saver ? ss.saver.on !== false : true, afterSec: ss.saver && Number.isFinite(Number(ss.saver.afterSec)) ? Math.min(Math.max(0, Math.round(Number(ss.saver.afterSec))), 86400 * 2) : 600 },
     nudge: cleanNudge(ss.nudge || {}).values || { ...NUDGE_DEFAULT },
     pin: ss.pin && typeof ss.pin.salt === 'string' && typeof ss.pin.hash === 'string' ? { salt: ss.pin.salt, hash: ss.pin.hash } : null,
   };
@@ -73,19 +75,19 @@ export function createController({
   // a running nudge period: {endsAt, nextAt, showUntil}. A power-off at the wall (boot) cancels it.
   let nudgeRun = !boot && saved.nudgeRun && Number(saved.nudgeRun.endsAt) > now()
     ? { endsAt: Number(saved.nudgeRun.endsAt), nextAt: Number(saved.nudgeRun.nextAt) || 0, showUntil: Number(saved.nudgeRun.showUntil) || 0 } : null;
-  // usage figures kept for 30 days: per day {on: seconds the TV was on, sb: seconds in standby, lk: times it was locked}
+  // usage figures kept for 30 days: per day {on: seconds the TV was on, off: seconds it was off (wall power-off or sleep), sv: seconds of screensaver, lk: times it was locked}
   const keyOf = (ms) => { const d = new Date(ms); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); };
   const stats = {};
   if (saved.stats && typeof saved.stats === 'object') {
-    for (const [k, v] of Object.entries(saved.stats)) if (/^\d{4}-\d{1,2}-\d{1,2}$/.test(k) && v && typeof v === 'object') stats[k] = { on: Math.max(0, Number(v.on) || 0), sb: Math.max(0, Number(v.sb) || 0), lk: Math.max(0, Math.round(Number(v.lk)) || 0) };
+    for (const [k, v] of Object.entries(saved.stats)) if (/^\d{4}-\d{1,2}-\d{1,2}$/.test(k) && v && typeof v === 'object') stats[k] = { on: Math.max(0, Number(v.on) || 0), off: Math.max(0, Number(v.off ?? v.sb) || 0), sv: Math.max(0, Number(v.sv) || 0), lk: Math.max(0, Math.round(Number(v.lk)) || 0) };
   }
-  const bump = (key, v) => { const k = keyOf(now()); const o = stats[k] || (stats[k] = { on: 0, sb: 0, lk: 0 }); o[key] += v; };
+  const bump = (key, v) => { const k = keyOf(now()); const o = stats[k] || (stats[k] = { on: 0, off: 0, sv: 0, lk: 0 }); o[key] += v; };
   function statSum(days) {
-    const t = now(), sum = { on: 0, sb: 0, lk: 0 };
-    for (let i = 0; i < days; i++) { const o = stats[keyOf(t - i * 86400000)]; if (o) { sum.on += o.on; sum.sb += o.sb; sum.lk += o.lk; } }
-    return { on: Math.round(sum.on), sb: Math.round(sum.sb), lk: sum.lk };
+    const t = now(), sum = { on: 0, off: 0, sv: 0, lk: 0 };
+    for (let i = 0; i < days; i++) { const o = stats[keyOf(t - i * 86400000)]; if (o) { sum.on += o.on; sum.off += o.off; sum.sv += o.sv; sum.lk += o.lk; } }
+    return { on: Math.round(sum.on), off: Math.round(sum.off), sv: Math.round(sum.sv), lk: sum.lk };
   }
-  let lastTickAt = now(), screenIsOff = false;
+  let lastTickAt = now(), screenIsOff = false, saverIsOn = false;
   let timesUp = !!saved.timesUp;
   let unlocked = !!saved.unlocked;
   let quiet = !!saved.quiet; // Lock was pressed while unlocked: the lock applies in the background, no KidsMode window until a timer is used
@@ -98,6 +100,7 @@ export function createController({
   if (boot) quiet = false; // a restart is a fresh start
   if (boot && saved.seenAt) {
     const seen = Number(saved.seenAt), off = now() - seen;
+    if (off > 0 && off < 31 * 86400000) bump('off', off / 1000); // the time the TV was off (at the wall)
     if (settings.ready && !unlocked && settings.fresh.on && off >= settings.fresh.afterSec * 1000) {
       // off for long enough: a new session. What the old timer had left is given back to the day; even "Time to rest" is cleared.
       if (timer) usage.usedMs = Math.max(0, usage.usedMs - Math.max(0, timer.endsAt - seen));
@@ -143,7 +146,7 @@ export function createController({
     const rem = remainingMs();
     return {
       t: 'state',
-      v: 9,
+      v: 10,
       screen: screen(),
       defaultSec: settings.defaultSec,
       dailySec: settings.dailySec,
@@ -162,6 +165,7 @@ export function createController({
         showLeftMs: nudgeRun && nudgeRun.showUntil ? Math.max(0, nudgeRun.showUntil - now()) : null,
       },
       fresh: { ...settings.fresh },
+      saver: { ...settings.saver },
       stats: { today: statSum(1), d7: statSum(7), d30: statSum(30) },
       timer: timer ? { leftMs: Math.max(0, timer.endsAt - now()), totalMs: timer.totalMs, free: !!timer.free } : null,
       error,
@@ -256,6 +260,8 @@ export function createController({
       if (typeof m.sticky === 'boolean' && m.sticky !== settings.sticky && !unlocked) { // while unlocked, Sticky stays off
         settings.sticky = m.sticky;
       }
+      if (typeof m.saverOn === 'boolean') settings.saver.on = m.saverOn;
+      if (m.saverSec !== undefined) { const f = Math.round(Number(m.saverSec)); if (Number.isFinite(f) && f >= 0 && f <= 86400 * 2) settings.saver.afterSec = f; }
       if (typeof m.freshOn === 'boolean') settings.fresh.on = m.freshOn;
       if (m.freshSec !== undefined) { const f = Math.round(Number(m.freshSec)); if (Number.isFinite(f) && f >= 0 && f <= 86400 * 2) settings.fresh.afterSec = f; }
       if (typeof m.removeName === 'string') settings.names = settings.names.filter((n) => n !== m.removeName);
@@ -440,10 +446,11 @@ export function createController({
     },
     // the screen came back after standby of `offMs`: standby counted toward a running timer; after a long enough break a new session begins.
     // Returns true when the page should greet and start the default timer (like after a power-off).
-    afterBreak(offMs) {
-      bump('sb', Math.max(0, offMs) / 1000);
+    afterBreak(offMs, kind = 'off') { // kind 'off': sleep (the remote's power button); 'saver': the screensaver
+      const rule = kind === 'saver' ? settings.saver : settings.fresh;
+      bump(kind === 'saver' ? 'sv' : 'off', Math.max(0, offMs) / 1000);
       checkClocks();
-      if (setup() || unlocked || !settings.fresh.on || offMs < settings.fresh.afterSec * 1000) { publish(); return false; }
+      if (setup() || unlocked || !rule.on || offMs < rule.afterSec * 1000) { publish(); return false; }
       release(timer); timer = null; timesUp = false; offOk = false; nudgeRun = null;
       publish();
       return true;
@@ -451,7 +458,8 @@ export function createController({
     // call about once a second: ends the timer when it is over
     // the app says the screen went off (or came back): the TV is not "on" while the screen is off
     screenOff(off) { screenIsOff = !!off; lastTickAt = now(); },
-    tick() { const t = now(); const dt = Math.min(Math.max(0, t - lastTickAt), 5000); lastTickAt = t; if (!screenIsOff) bump('on', dt / 1000); if (checkClocks()) publish(); else { if (now() - lastSaved >= 10000) persist(); syncApp(); } }, // also notes the time, for power-offs
+    screensaver(on) { saverIsOn = !!on; lastTickAt = now(); },
+    tick() { const t = now(); const dt = Math.min(Math.max(0, t - lastTickAt), 5000); lastTickAt = t; if (!screenIsOff && !saverIsOn) bump('on', dt / 1000); if (checkClocks()) publish(); else { if (now() - lastSaved >= 10000) persist(); syncApp(); } }, // also notes the time, for power-offs
     publish,
     snapshot,
   };

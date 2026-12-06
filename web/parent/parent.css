@@ -86,3 +86,5 @@ button:disabled { opacity: .45; cursor: default; }
 .usage th, .usage td { padding: 8px 6px; text-align: right; font-size: .95rem; border-bottom: 1px solid var(--line); }
 .usage th:first-child { text-align: left; font-weight: 600; }
 .usage thead th { color: var(--mute); font-size: .8rem; font-weight: 600; }
+.rowbtn { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 12px; background: none; text-align: left; padding: 4px 0; color: var(--ink); font: inherit; }
+.rowbtn b { font-size: 1.05rem; }
