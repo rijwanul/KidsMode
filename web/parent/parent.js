@@ -238,8 +238,8 @@ function onReply(r) {
     closePin();
     followNewCode(r.code, mine && mine.pin);
   } else if (r.cmd === 'verify') {
-    if (r.ok) { gateOpen = false; $('gateModal').classList.add('hide'); touch(); }
-    else $('gateErr').textContent = r.err === 'wait' ? waitText(r) : 'Wrong code.' + (r.left ? ' ' + r.left + ' tries left.' : '');
+    if (r.ok) gateOpened();
+    else { clearTimeout(gateTimer); $('gateOk').disabled = false; $('gateErr').textContent = r.err === 'wait' ? waitText(r) : 'Wrong code.' + (r.left ? ' ' + r.left + ' tries left.' : ''); }
   } else if (r.cmd === 'pin') {
     if (!$('pinModal').classList.contains('hide') && $('pinModal').dataset.mode === 'create') {
       if (r.ok && pendingUnlock) { const c = pendingUnlock; closePin(); send({ t: 'unlock', pin: c }); } else $('pinErr').textContent = 'Could not save the code.';
@@ -363,17 +363,25 @@ function checkIdle() {
 }
 setInterval(checkIdle, 1000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) checkIdle(); });
+let gateTimer = 0;
+const gateText = (r) => r.error === 'wait' ? 'Too many tries. Wait ' + (r.wait || 60) + ' seconds.' : r.error === 'bad_pin' ? 'Wrong code.' : r.error === 'no_pin' ? 'This TV has no parental code yet.' : r.error === 'no_tv' ? 'This code is no longer active. Pair again.' : 'No connection. Try again.';
+function gateOpened() { clearTimeout(gateTimer); $('gateOk').disabled = false; gateOpen = false; $('gateModal').classList.add('hide'); touch(); }
 $('gateOk').onclick = async () => {
   const code = $('gateInput').value;
   if (!/^\d{4}$/.test(code)) { $('gateErr').textContent = 'The code is 4 digits.'; return; }
   $('gateErr').textContent = '';
-  if (room.tv && connState === 'open' && send({ t: 'verify', pin: code })) return; // the TV checks it (answer: reply "verify")
-  // the TV is off (or not reachable): the server holds a copy of the code's hash and checks it
   $('gateOk').disabled = true;
+  // 1. the server holds a copy of the code's hash and answers whether the TV is on or off
   const r = await authCall('pin', { code: currentCode, pin: code });
+  if (r.ok) { gateOpened(); return; }
+  // 2. the TV is the authority (its page may be older than the server's copy): ask it, but never wait for ever
+  if (r.error !== 'wait' && room.tv && connState === 'open' && send({ t: 'verify', pin: code })) {
+    clearTimeout(gateTimer);
+    gateTimer = setTimeout(() => { $('gateOk').disabled = false; $('gateErr').textContent = r.error === 'bad_pin' ? 'Wrong code.' : 'The TV did not answer. Try again.'; }, 4000);
+    return;
+  }
   $('gateOk').disabled = false;
-  if (r.ok) { gateOpen = false; $('gateModal').classList.add('hide'); touch(); }
-  else $('gateErr').textContent = r.error === 'wait' ? 'Too many tries. Wait ' + (r.wait || 60) + ' seconds.' : r.error === 'bad_pin' ? 'Wrong code.' : r.error === 'no_pin' ? 'This TV has no parental code yet.' : r.error === 'no_tv' ? 'This code is no longer active. Pair again.' : 'No connection. Try again.';
+  $('gateErr').textContent = gateText(r);
 };
 $('gateInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('gateOk').click(); });
 $('idleSelect').value = String(idleSec);
