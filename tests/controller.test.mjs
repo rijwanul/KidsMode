@@ -393,7 +393,7 @@ test('new pair code: needs the parental code, the TV switches and tells the phon
   e.c.handle({ t: 'newcode', pin: '1234' });
   assert.equal(e.replies.at(-1).code, 'NEW234');
   assert.equal(made, 2);
-  assert.equal(e.last().v, 6);
+  assert.equal(e.last().v, 7);
   e.c.handle({ t: 'reload' });
   assert.equal(reloaded, 1);
 });
@@ -526,7 +526,8 @@ test('nudge: skipped over the time\'s up screen; a power-off at the wall cancels
   const u = make();
   u.c.handle({ t: 'timer', op: 'start', sec: 100 });
   u.c.handle({ t: 'nudge', op: 'on' });
-  u.t += 300000; u.c.tick(); // the timer ended at 100 s: time's up
+  u.c.handle({ t: 'timer', op: 'stopnow' }); // a parent ends the time: time's up
+  u.t += 300000; u.c.tick();
   assert.equal(u.last().screen, 'timesup');
   assert.equal(u.last().nudge.showLeftMs, null);
 });
@@ -540,4 +541,37 @@ test('nudge: in the Android app KidsMode comes to the front while a window is up
   assert.equal(e.kcalls.at(-1), 'resume');
   e.t += 15000; e.c.tick();
   assert.ok(e.kcalls.at(-1).startsWith('pause:'));
+});
+
+test('nudge: starting it stretches the timer to "For" when that is longer, never shortens, capped by the day', () => {
+  const e = make({ settings: { ready: true, dailySec: 7200 } });
+  e.c.handle({ t: 'timer', op: 'start', sec: 1200 }); // 20 min left
+  e.c.handle({ t: 'nudge', op: 'save', durSec: 3900 }); // 65 min
+  e.c.handle({ t: 'nudge', op: 'on' });
+  assert.equal(e.last().timer.leftMs, 3900000);
+  assert.equal(e.last().remainingSec, 7200); // granted time is not used time
+  const s = make({ settings: { ready: true } });
+  s.c.handle({ t: 'timer', op: 'start', sec: 3600 }); // 60 min left, For is 30: unchanged
+  s.c.handle({ t: 'nudge', op: 'on' });
+  assert.equal(s.last().timer.leftMs, 3600000);
+  const n = make({ settings: { ready: true } }); // no timer: one starts
+  n.c.handle({ t: 'nudge', op: 'on' });
+  assert.equal(n.last().timer.leftMs, 1800000);
+  const d = make({ settings: { ready: true, dailySec: 7200 }, usage: { day: new Date(1_000_000).getFullYear() + '-' + (new Date(1_000_000).getMonth() + 1) + '-' + new Date(1_000_000).getDate(), usedMs: 6000000 } }); // 20 min left today
+  d.c.handle({ t: 'nudge', op: 'save', durSec: 3900 });
+  d.c.handle({ t: 'nudge', op: 'on' });
+  assert.equal(d.last().timer.leftMs, 1200000);
+});
+
+test('nudge: not while unlocked, and unlocking cancels it', () => {
+  const e = make();
+  e.c.handle({ t: 'pin', pin: '1234' });
+  e.c.handle({ t: 'nudge', op: 'on' });
+  assert.equal(e.last().nudge.on, true);
+  e.c.handle({ t: 'unlock', pin: '1234' });
+  assert.equal(e.last().nudge.on, false);
+  assert.equal(e.last().timer, null);
+  e.c.handle({ t: 'nudge', op: 'on' });
+  assert.equal(e.sent.at(-2).err, 'unlocked');
+  assert.equal(e.last().nudge.on, false);
 });
