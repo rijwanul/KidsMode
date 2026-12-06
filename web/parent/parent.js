@@ -369,15 +369,21 @@ $('newCodeBtn').onclick = async () => {
   if (!validCode(code)) { $('newCodeMsg').textContent = 'The TV code is 6 letters and numbers, like K7M 2QX.'; return; }
   if (!account) { view = 'main'; $('newCode').value = ''; join(code, true); return; }
   const pin = $('newCodePin').value;
-  if (!/^\d{4}$/.test(pin)) { $('newCodePin').classList.remove('hide'); $('newCodeMsg').textContent = 'Enter the parental code of the new TV (4 digits).'; return; }
+  if (pin && !/^\d{4}$/.test(pin)) { $('newCodeMsg').textContent = 'The parental code is 4 digits.'; return; }
   $('newCodeBtn').disabled = true;
-  const r = await authCall('relink', { username: account.username, token: account.token, code, pin });
+  // with no parental code typed, try the pair code alone: a TV that has no parental code yet accepts that
+  const r = await authCall('relink', { username: account.username, token: account.token, code, ...(pin ? { pin } : {}) });
   $('newCodeBtn').disabled = false;
-  if (!r.ok) { $('newCodeMsg').textContent = authText(r); return; }
+  if (!r.ok) {
+    if (r.error === 'pin_needed') { $('newCodePin').classList.remove('hide'); $('newCodePin').focus(); $('newCodeMsg').textContent = 'Enter the parental code of the new TV (4 digits).'; } else $('newCodeMsg').textContent = authText(r);
+    return;
+  }
+  if (!pin) $('newCodeMsg').textContent = '';
   account = { ...account, code: r.code };
   store.set('account', account);
   $('newCode').value = ''; $('newCodePin').value = '';
   view = 'main'; authTried = false;
+  if (!pin) alert('This TV has no parental code yet, so anyone who sees its pair code can control it. Set one in Settings.');
   join(r.code, true, { user: account.username, token: account.token });
 };
 $('forgetBtn').onclick = () => { view = 'main'; forget(''); };
@@ -498,7 +504,7 @@ setInterval(render, 1000);
 // ---- accounts ----------------------------------------------------------------------------------
 const authText = (r) => ({
   username_taken: 'That username is taken.', invalid_username: 'Username: 3 to 24 letters, numbers, . _ or -.', invalid_password: 'Password: 4 to 128 characters.',
-  bad_login: 'Wrong username or password.', bad_pin: 'Wrong parental code.', no_pin: 'This TV has no parental code yet. Set one first (Unlock, or Settings).',
+  bad_login: 'Wrong username or password.', bad_pin: 'Wrong parental code.', no_pin: 'This TV has no parental code yet. Set one first (Unlock, or Settings).', pin_needed: 'Enter the parental code of the new TV (4 digits).',
   no_tv: 'No TV is using this code.', too_many: 'This TV already has 8 accounts.', already: 'That account is already on this TV.', bad_code: 'The TV code is 6 letters and numbers.',
   invalid_pin: 'The parental code is 4 digits.', network: 'No connection. Try again.',
 }[r.error] || (r.error === 'wait' ? 'Too many tries. Wait ' + (r.wait || 60) + ' seconds.' : 'Something went wrong.'));
