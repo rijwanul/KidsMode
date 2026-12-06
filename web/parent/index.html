@@ -124,6 +124,15 @@
       </div>
     </section>
     <section class="card">
+      <h2><i data-lucide="lock-keyhole"></i> Idle lock</h2>
+      <label class="lbl" for="idleSelect">Ask for the parental code after this phone is idle for</label>
+      <select id="idleSelect" class="field">
+        <option value="30">30 seconds</option><option value="60">1 minute</option><option value="120">2 minutes</option>
+        <option value="300">5 minutes</option><option value="600">10 minutes</option><option value="0">Never</option>
+      </select>
+      <p class="muted small">Applies to this phone. It only works once a parental code is set on the TV.</p>
+    </section>
+    <section class="card">
       <h2><i data-lucide="key-round"></i> Parental code</h2>
       <p id="pinState" class="muted small"></p>
       <input id="pinOld" class="field hide" type="password" inputmode="numeric" maxlength="4" placeholder="Current code" aria-label="Current code">
@@ -144,6 +153,15 @@
     </section>
   </main>
 
+  <div id="gateModal" class="modal gate hide" role="dialog" aria-modal="true" aria-labelledby="gateTitle">
+    <div class="sheet">
+      <h2 id="gateTitle"><i data-lucide="lock-keyhole"></i> Parental controls locked</h2>
+      <p class="muted small">Enter the parental code to continue.</p>
+      <input id="gateInput" class="field" type="password" inputmode="numeric" maxlength="4" autocomplete="off" aria-label="Parental code">
+      <p id="gateErr" class="err" role="alert"></p>
+      <div class="row"><button id="gateOk" class="chip primary">Unlock</button></div>
+    </div>
+  </div>
   <div id="pinModal" class="modal hide" role="dialog" aria-modal="true" aria-labelledby="pinTitle">
     <div class="sheet">
       <h2 id="pinTitle">Parental code</h2>

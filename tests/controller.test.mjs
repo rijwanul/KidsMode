@@ -404,3 +404,15 @@ test('message board: rewards need a good name and 10, 20 or 50 points; general m
   e.c.handle({ t: 'config', removeName: 'Aisha' });
   assert.deepEqual(e.last().names, []);
 });
+
+test('verify only checks the parental code and changes nothing', () => {
+  const e = mk();
+  e.c.handle({ t: 'pin', pin: '1234' });
+  e.c.handle({ t: 'timer', op: 'start', sec: 600 });
+  e.c.handle({ t: 'verify', pin: '0000' });
+  assert.equal(e.replies.at(-1).cmd, 'verify');
+  assert.equal(e.replies.at(-1).ok, false);
+  e.c.handle({ t: 'verify', pin: '1234' });
+  assert.equal(e.replies.at(-1).ok, true);
+  assert.ok(e.last().timer); // not unlocked, the timer still runs
+});
