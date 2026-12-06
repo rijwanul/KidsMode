@@ -14,9 +14,26 @@ document.addEventListener('keydown', (e) => {
   if ($('setup').classList.contains('hide')) return;
   const btns = [...document.querySelectorAll('#setup button:not(:disabled)')];
   const i = btns.indexOf(document.activeElement);
-  if (e.key === 'ArrowRight' || e.key === 'ArrowDown') (btns[i + 1] || btns[0]).focus();
-  else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') (btns[i - 1] || btns[btns.length - 1]).focus();
-  else if ((e.key === 'Enter' || e.keyCode === 23) && i >= 0) btns[i].click();
+  // some TV remotes send no e.key for the arrows, only the old key codes
+  const k = e.key === 'ArrowUp' || e.keyCode === 19 ? 'up' : e.key === 'ArrowDown' || e.keyCode === 20 ? 'down'
+    : e.key === 'ArrowLeft' || e.keyCode === 21 ? 'left' : e.key === 'ArrowRight' || e.keyCode === 22 ? 'right'
+    : e.key === 'Enter' || e.keyCode === 23 || e.keyCode === 66 ? 'ok' : '';
+  if (k === 'ok') { if (i >= 0) btns[i].click(); return; }
+  if (!k) return;
+  if (i < 0) { if (btns[0]) btns[0].focus(); return; }
+  if (k === 'right') (btns[i + 1] || btns[0]).focus();
+  else if (k === 'left') (btns[i - 1] || btns[btns.length - 1]).focus();
+  else { // up and down move to the nearest button in the row above or below
+    const r = btns[i].getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    let best = null, bd = Infinity;
+    for (const b of btns) {
+      const q = b.getBoundingClientRect(), qy = q.top + q.height / 2;
+      if (k === 'down' ? qy <= cy + 4 : qy >= cy - 4) continue;
+      const d = Math.abs(qy - cy) * 4 + Math.abs(q.left + q.width / 2 - cx); // the nearest row first, then the nearest column
+      if (d < bd) { bd = d; best = b; }
+    }
+    if (best) best.focus();
+  }
 }, true);
 
 // ---- pairing -------------------------------------------------------------------------------
