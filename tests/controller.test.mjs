@@ -647,3 +647,13 @@ test('test ping: the TV shows a message and answers', () => {
   assert.ok(evs.some((x) => x.t === 'reply' && x.cmd === 'ping' && x.ok));
   assert.ok(evs.some((x) => x.type === 'general' && /test ping/.test(x.text)));
 });
+
+test('setpin: a code handed over by the room replaces the parental code', () => {
+  const e = make();
+  e.c.handle({ t: 'pin', pin: '1234' });
+  const h = e.c.authInfo();
+  e.c.handle({ t: 'setpin', salt: 's9', hash: 'bad' }); // not a hash: ignored
+  assert.deepEqual(e.c.authInfo(), h);
+  e.c.handle({ t: 'setpin', salt: 's9', hash: 'a'.repeat(64) });
+  assert.deepEqual(e.c.authInfo(), { salt: 's9', hash: 'a'.repeat(64) });
+});
