@@ -106,7 +106,7 @@ function render() {
   // what the card says when nothing is running
   const stuck = !!(s && s.sticky !== false && !s.idleFree && !s.quiet);
   $('idleNote').textContent = !s || offline ? '' : running && s.timer.free ? 'Free use until the daily limit. The TV shows no countdown.'
-    : !running && !unlocked && !timesUp && !setupNow ? (stuck ? 'The screen is stuck now. Set a timer to release it.' : s.quiet ? 'Locked. The TV stays as it is until a timer is used and runs out.' : 'The TV is free to use.') : '';
+    : !running && !unlocked && !timesUp && !setupNow ? (stuck ? 'The screen is stuck now. Set a timer to release it.' : s.quiet ? (s.defaultSec === -1 ? 'Unlimited: the TV is free to use until a timer is started.' : 'Locked. No default time is set, so no session started. Set one in Settings.') : 'The TV is free to use.') : '';
   $('idleNote').classList.toggle('hide', !$('idleNote').textContent);
   $('cancelBtn').classList.toggle('hide', !!(s && s.sticky !== false)); // with Sticky on a timer can only be stopped, not cancelled
   const nodef = !!(timesUp && s && !s.defaultSec);
@@ -127,6 +127,14 @@ function render() {
   $('allowOffBtn').classList.toggle('hide', !!(s && (s.offOk || freshOn))); // with a fresh start after a break, the allowance is not needed
   $('setupDoneRow').classList.toggle('hide', !setupNow);
 
+  // usage
+  if (s && s.stats) {
+    const dur = (sec) => (sec < 60 ? Math.round(sec) + 's' : brief(Math.floor(sec / 60) * 60));
+    for (const [n, k] of [[1, 'today'], [7, 'd7'], [30, 'd30']]) {
+      const u = s.stats[k];
+      $('uOn' + n).textContent = dur(u.on); $('uSb' + n).textContent = dur(u.sb); $('uLk' + n).textContent = u.lk;
+    }
+  }
   // nudge
   renderNudge(s, online);
 
@@ -257,6 +265,9 @@ $('pinInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('pin
 const waitText = (r) => 'Too many tries. Wait ' + r.wait + ' seconds.';
 function onReply(r) {
   if (r.cmd === 'nudge') { nudgeReply(r); return; }
+  if (r.cmd === 'lock') { if (r.nodefault) alert('The TV is locked, but no default time is set, so no session started. Set a default time in Settings.'); return; }
+  if (r.cmd === 'clearstats') { $('usageMsg').textContent = r.ok ? 'Usage cleared.' : r.err === 'wait' ? waitText(r) : 'Wrong code.'; return; }
+  if (r.cmd === 'newsession' && !r.ok && r.err === 'used') { alert('Today\'s daily limit is already used up, so the unlimited default cannot start. Use +time or Custom time instead.'); return; }
   if (r.cmd === 'ping') { clearTimeout(pingTimer); $('pingMsg').textContent = 'The TV received the ping.'; return; }
   if (r.cmd === 'untilLimit') { $('untilHint').textContent = r.err === 'used' ? 'Today\'s daily limit is already used up.' : 'Set a daily limit first to use "Until daily limit".'; $('untilHint').classList.remove('hide'); untilErrUntil = Date.now() + 6000; return; }
   if (r.cmd === 'unlock') {
@@ -294,6 +305,7 @@ $('customStart').onclick = () => { const t = secsFrom('minInput', 'secInput'); i
 $('customAdd').onclick = () => { const t = secsFrom('minInput', 'secInput'); if (t >= 1) { send({ t: 'timer', op: 'extend', sec: t }); $('minInput').value = ''; $('secInput').value = ''; } };
 $('cancelBtn').onclick = () => send({ t: 'timer', op: 'cancel' });
 $('stopNowBtn').onclick = () => { if (confirm('End screen time on the TV now?')) send({ t: 'timer', op: 'stopnow' }); };
+$('clearUsage').onclick = () => { const code = prompt('Parental code, to clear the usage figures'); if (code) send({ t: 'clearstats', pin: code }); };
 $('newSessionBtn').onclick = () => send({ t: 'newsession' });
 $('untilBtn').onclick = () => send({ t: 'timer', op: 'untilLimit' });
 $('unlockFullBtn').onclick = () => $('lockBtn').click();
