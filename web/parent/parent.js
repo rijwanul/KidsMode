@@ -96,6 +96,9 @@ function render() {
   $('allowOffBtn').classList.toggle('hide', !!(s && s.offOk));
   $('setupDoneRow').classList.toggle('hide', !setupNow);
 
+  // nudge
+  renderNudge(s, online);
+
   // board
   $('boardCard').classList.toggle('hide', setupNow);
   if (s) fillNames(s.names || []);
@@ -118,6 +121,41 @@ function render() {
     $('nameList').append(b);
   }
 
+}
+// ---- Nudge Time -------------------------------------------------------------------------------
+let nudgeDirty = false;
+const nudgeSay = (text, cls = '') => { $('nudgeMsg').textContent = text; $('nudgeMsg').className = 'small center nmsg ' + cls; };
+function renderNudge(s, online) {
+  const n = s && s.nudge;
+  $('nudgeCard').classList.toggle('hide', !!(s && s.screen === 'setup'));
+  const note = $('nudgeNote');
+  if (!n) { note.classList.add('hide'); return; }
+  if (document.activeElement !== $('nudgeSw')) $('nudgeSw').checked = !!n.on;
+  $('nudgeFields').classList.toggle('hide', !n.on);
+  if (!nudgeDirty) {
+    const set = (id, v) => { if (document.activeElement !== $(id)) $(id).value = v; };
+    set('nEveryM', Math.floor(n.everySec / 60)); set('nEveryS', n.everySec % 60); set('nForS', n.forSec); set('nMsg', n.msg); set('nDurM', Math.round(n.durSec / 60));
+  }
+  const gone = (performance.now() - st.rx);
+  if (!online || !n.on) { note.classList.add('hide'); return; }
+  const left = Math.max(0, Math.ceil((n.leftMs - gone) / 1000));
+  const tail = brief(Math.ceil(left / 60) * 60) + ' left until nudging stops';
+  note.textContent = n.showLeftMs !== null && n.showLeftMs - gone > 0 ? 'Nudge on the TV now. ' + tail
+    : n.nextInMs === null ? 'No more nudges. Stops in ' + brief(left)
+    : 'Nudging in ' + brief(Math.max(0, Math.ceil((n.nextInMs - gone) / 1000))) + '. ' + tail;
+  note.classList.remove('hide');
+}
+$('nudgeSw').onchange = () => { nudgeDirty = false; nudgeSay(''); send({ t: 'nudge', op: $('nudgeSw').checked ? 'on' : 'off' }); };
+for (const id of ['nEveryM', 'nEveryS', 'nForS', 'nMsg', 'nDurM']) $(id).oninput = () => { nudgeDirty = true; nudgeSay('Unsaved changes'); };
+$('nudgeSave').onclick = () => {
+  const num = (id) => Math.max(0, Math.round(Number($(id).value) || 0));
+  nudgeSay('');
+  if (!send({ t: 'nudge', op: 'save', everySec: num('nEveryM') * 60 + num('nEveryS'), forSec: num('nForS'), msg: $('nMsg').value, durSec: num('nDurM') * 60 })) nudgeSay('The TV is not connected.', 'bad');
+};
+function nudgeReply(r) {
+  if (r.ok) { nudgeDirty = false; nudgeSay('Saved successfully', 'ok'); return; }
+  nudgeSay(r.err === 'every' ? 'Nudge every: at least 10 seconds.' : r.err === 'for' ? 'Nudge continues for: 5 to 99 seconds.' : r.err === 'dur' ? 'For: at least 1 minute.'
+    : r.err === 'msg' ? 'Type a nudge message.' : r.err === 'longer' ? 'Nudge every must be longer than how long a nudge continues.' : 'Could not save.', 'bad');
 }
 let namesKey = null;
 function fillNames(names) {
@@ -184,6 +222,7 @@ $('pinOk').onclick = () => {
 $('pinInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('pinOk').click(); });
 const waitText = (r) => 'Too many tries. Wait ' + r.wait + ' seconds.';
 function onReply(r) {
+  if (r.cmd === 'nudge') { nudgeReply(r); return; }
   if (r.cmd === 'unlock') {
     if (r.ok) closePin();
     else $('pinErr').textContent = r.err === 'wait' ? waitText(r) : r.err === 'nopin' ? 'No code is set yet.' : 'Wrong code.' + (r.left ? ' ' + r.left + ' tries left.' : '');

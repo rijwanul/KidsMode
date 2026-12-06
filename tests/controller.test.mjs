@@ -393,7 +393,7 @@ test('new pair code: needs the parental code, the TV switches and tells the phon
   e.c.handle({ t: 'newcode', pin: '1234' });
   assert.equal(e.replies.at(-1).code, 'NEW234');
   assert.equal(made, 2);
-  assert.equal(e.last().v, 5);
+  assert.equal(e.last().v, 6);
   e.c.handle({ t: 'reload' });
   assert.equal(reloaded, 1);
 });
@@ -465,4 +465,79 @@ test('finishing setup asks the TV to greet and start the default timer', () => {
   assert.deepEqual(e.c.bootPlan(), { sessionSec: 900, remainingSec: null, capped: false });
   assert.equal(e.c.bootStart(), true);
   assert.equal(e.last().timer.leftMs, 900000);
+});
+
+test('nudge: off by default; on starts a period with the saved values; windows come every interval', () => {
+  const e = make();
+  e.c.publish();
+  assert.equal(e.last().nudge.on, false);
+  assert.equal(e.last().nudge.everySec, 300);
+  assert.equal(e.last().nudge.forSec, 15);
+  assert.equal(e.last().nudge.durSec, 1800);
+  e.c.handle({ t: 'nudge', op: 'on' });
+  assert.equal(e.last().nudge.on, true);
+  assert.equal(e.last().nudge.nextInMs, 300000);
+  assert.equal(e.last().nudge.leftMs, 1800000);
+  assert.equal(e.last().nudge.showLeftMs, null);
+  e.t += 300000; e.c.tick();
+  assert.equal(e.last().nudge.showLeftMs, 15000); // the window is up
+  e.t += 5000; e.c.tick();
+  e.t += 10000; e.c.tick();
+  assert.equal(e.last().nudge.showLeftMs, null); // and gone
+  assert.equal(e.last().nudge.nextInMs, 285000);
+  e.t += 1800000; e.c.tick();
+  assert.equal(e.last().nudge.on, false); // the period is over: it turns itself off
+  e.c.handle({ t: 'nudge', op: 'on' });
+  e.c.handle({ t: 'nudge', op: 'off' });
+  assert.equal(e.last().nudge.on, false);
+  assert.equal(e.last().nudge.everySec, 300); // values are kept
+});
+
+test('nudge: save checks the values and restarts a running period', () => {
+  const e = make();
+  e.c.handle({ t: 'nudge', op: 'save', everySec: 60, forSec: 60 });
+  assert.deepEqual(e.sent.at(-2), { t: 'reply', cmd: 'nudge', ok: false, err: 'longer' }); // the reply comes just before the state
+  e.c.handle({ t: 'nudge', op: 'save', forSec: 100 });
+  assert.equal(e.sent.at(-2).err, 'for');
+  e.c.handle({ t: 'nudge', op: 'save', msg: '   ' });
+  assert.equal(e.sent.at(-2).err, 'msg');
+  e.c.handle({ t: 'nudge', op: 'on' });
+  e.t += 100000;
+  e.c.handle({ t: 'nudge', op: 'save', everySec: 120, forSec: 20, msg: 'Dinner!', durSec: 600 });
+  assert.equal(e.sent.at(-2).ok, true);
+  const n = e.last().nudge;
+  assert.equal(n.msg, 'Dinner!');
+  assert.equal(n.nextInMs, 120000); // restarted from the save
+  assert.equal(n.leftMs, 600000);
+});
+
+test('nudge: skipped over the time\'s up screen; a power-off at the wall cancels it; a reload keeps it', () => {
+  const e = make();
+  e.c.handle({ t: 'timer', op: 'start', sec: 400 });
+  e.c.handle({ t: 'nudge', op: 'on' });
+  e.t += 300000; e.c.tick();
+  assert.equal(e.last().nudge.showLeftMs, 15000);
+  const same = make(e.saved, e.t);
+  same.c.publish();
+  assert.equal(same.last().nudge.on, true); // same page reloaded: still nudging
+  const off = make(e.saved, e.t + 5000, { boot: true });
+  off.c.publish();
+  assert.equal(off.last().nudge.on, false);
+  const u = make();
+  u.c.handle({ t: 'timer', op: 'start', sec: 100 });
+  u.c.handle({ t: 'nudge', op: 'on' });
+  u.t += 300000; u.c.tick(); // the timer ended at 100 s: time's up
+  assert.equal(u.last().screen, 'timesup');
+  assert.equal(u.last().nudge.showLeftMs, null);
+});
+
+test('nudge: in the Android app KidsMode comes to the front while a window is up', () => {
+  const e = make(null, 1_000_000, { app: true });
+  e.c.handle({ t: 'timer', op: 'start', sec: 3600 });
+  e.c.handle({ t: 'nudge', op: 'on' });
+  e.kcalls.length = 0;
+  e.t += 300000; e.c.tick();
+  assert.equal(e.kcalls.at(-1), 'resume');
+  e.t += 15000; e.c.tick();
+  assert.ok(e.kcalls.at(-1).startsWith('pause:'));
 });

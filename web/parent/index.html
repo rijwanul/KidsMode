@@ -30,6 +30,7 @@
     <section id="timerCard" class="card center">
       <div id="clock" class="clock">No timer</div>
       <div id="daily" class="muted small"></div>
+      <div id="nudgeNote" class="nnote hide"></div>
       <div class="tools">
         <div class="row" id="startRow">
           <button class="chip" data-start="900">15 min</button><button class="chip" data-start="1800">30 min</button>
@@ -77,6 +78,25 @@
       <label class="opt"><input id="keepBox" type="checkbox"> <span><b>Keep open</b>: stays on the TV until a remote button is pressed (at most 1 hour)</span></label>
       <p id="boardMsg" class="muted small"></p>
       <button id="sendBtn" class="primary wide"><i data-lucide="send"></i> Send to TV</button>
+    </section>
+
+    <section id="nudgeCard" class="card">
+      <div class="nhead">
+        <div><h2><i data-lucide="bell"></i> Nudge Time</h2><div class="muted small">Gentle reminders during meal times or other times you want the child to focus on something else.</div></div>
+        <label class="sw" aria-label="Nudge Time"><input id="nudgeSw" type="checkbox"><i></i></label>
+      </div>
+      <div id="nudgeFields" class="hide">
+        <div class="nrow">
+          <div><label class="lbl">Nudge every</label><div class="pair"><input id="nEveryM" class="num n4" inputmode="numeric" aria-label="Nudge every minutes"><span>m</span><input id="nEveryS" class="num n4" inputmode="numeric" aria-label="Nudge every seconds"><span>s</span></div></div>
+          <div><label class="lbl">For</label><div class="pair"><input id="nDurM" class="num n4" inputmode="numeric" aria-label="Nudging lasts minutes"><span>m</span></div></div>
+        </div>
+        <label class="lbl">Nudge continues for</label>
+        <div class="pair"><input id="nForS" class="num n4" inputmode="numeric" aria-label="Each nudge lasts seconds"><span>s (5 to 99)</span></div>
+        <label class="lbl" for="nMsg">Nudge message</label>
+        <input id="nMsg" class="field" maxlength="120" aria-label="Nudge message">
+        <button id="nudgeSave" class="primary wide" style="margin-top:18px">Save</button>
+        <p id="nudgeMsg" class="small center nmsg" role="status"></p>
+      </div>
     </section>
   </main>
 

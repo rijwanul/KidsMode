@@ -1,5 +1,5 @@
 import { APP_V, TTL_MS, OWNED_TTL_MS, randomCode, randomKey, formatCode, store, connect, timeLeft, clockText, spoken, brief } from '../shared/km.js';
-import { celebrateSound, effect } from './fx.js';
+import { celebrateSound, effect, nudgeChime } from './fx.js';
 import { createController } from './controller.js';
 
 const $ = (id) => document.getElementById(id);
@@ -176,9 +176,30 @@ function render(s) {
   $('home').classList.toggle('hide', s.screen !== 'home');
   $('timesup').classList.toggle('hide', s.screen !== 'timesup');
   renderBadge(s);
+  renderNudge(s);
 }
 const icons = () => { if (window.lucide) window.lucide.createIcons(); };
 window.addEventListener('lucide-ready', icons); // the icon script loads without holding the page back
+// Nudge Time: a window that cannot be closed from the remote; it shows the message and the seconds left
+let nudgeShown = false;
+function renderNudge(s) {
+  const n = s.nudge, left = n && n.showLeftMs !== null && n.showLeftMs !== undefined ? n.showLeftMs : null;
+  if (left === null) { if (nudgeShown) { nudgeShown = false; $('nudge').classList.add('hide'); } return; }
+  if (!nudgeShown) {
+    nudgeShown = true;
+    hideOverlays();
+    $('nudgeText').textContent = n.msg;
+    $('nudgeText').style.fontFamily = bengaliOnly(n.msg) ? "'Noto Serif Bengali', serif" : '';
+    $('nudge').classList.remove('hide');
+    nudgeChime();
+  }
+  $('nudgeCount').textContent = Math.ceil(left / 1000) + 's';
+  $('nudgeBar').style.width = Math.min(100, left / (n.forSec * 10)) + '%';
+}
+// no remote button closes it
+for (const type of ['keydown', 'keyup', 'keypress']) {
+  window.addEventListener(type, (e) => { if (nudgeShown) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
+}
 function renderBadge(s) {
   const ht = $('homeTimer');
   if (s.screen === 'home' && s.timer) { ht.textContent = 'Time left: ' + clockText(s.timer.leftMs); ht.classList.remove('hide'); }
@@ -254,7 +275,9 @@ render(controller.snapshot()); // after a restart: show time's up again if it is
 start();
 setInterval(() => {
   controller.tick();
-  renderBadge(controller.snapshot());
+  const snap = controller.snapshot();
+  renderBadge(snap);
+  renderNudge(snap);
   const cur = store.get('tv');
   if (cur && cur.owned && Date.now() - connectedAt > 6 * 3600 * 1000) { start(); return; } // visit the room now and then so its 30 days keep rolling
   if (Date.now() - (cur?.createdAt || 0) > ttlOf(cur) - MARGIN) start(); else renderRoom();
