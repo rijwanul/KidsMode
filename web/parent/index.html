@@ -141,8 +141,8 @@
         <option value="locked">Keep the TV locked to KidsMode</option><option value="free">Let the kids use the TV freely</option>
       </select>
       <div class="nhead" style="margin-top:18px">
-        <div><label class="lbl" style="margin:0">Fresh start after a break</label><div class="muted small">If the TV was off (switched off or in standby) for at least the time below, the next turn-on starts a new default session, even after "Time to rest". Standby counts toward a running timer. Set a daily limit so this cannot be used to get extra time.</div></div>
-        <label class="sw" aria-label="Fresh start after a break"><input id="freshOn" type="checkbox"><i></i></label>
+        <div><label class="lbl" style="margin:0">Fresh start after the TV was off</label><div class="muted small">If the TV was off (switched off at the wall, or put to sleep with the remote's power button) for at least the time below, the next turn-on starts a new default session, even after "Time to rest". Sleep counts toward a running timer. Set a daily limit so this cannot be used to get extra time.</div></div>
+        <label class="sw" aria-label="Fresh start after the TV was off"><input id="freshOn" type="checkbox"><i></i></label>
       </div>
       <div id="freshFields">
         <label class="lbl" for="freshSelect">Fresh session if the TV was off for at least</label>
@@ -155,6 +155,23 @@
           <input id="freshMin" class="num" type="number" min="0" max="2880" inputmode="numeric" placeholder="min" aria-label="Break minutes">
           <input id="freshSecIn" class="num" type="number" min="0" max="59" inputmode="numeric" placeholder="sec" aria-label="Break seconds">
           <button id="freshSet" class="chip">Set</button>
+        </div>
+      </div>
+      <div class="nhead" style="margin-top:18px">
+        <div><label class="lbl" style="margin:0">Fresh start after the screensaver</label><div class="muted small">If the screensaver ran for at least the time below, the next use starts a new default session. The screensaver counts toward a running timer.</div></div>
+        <label class="sw" aria-label="Fresh start after the screensaver"><input id="saverOn" type="checkbox"><i></i></label>
+      </div>
+      <div id="saverFields">
+        <label class="lbl" for="saverSelect">Fresh session if the screensaver ran for at least</label>
+        <select id="saverSelect" class="field">
+          <option value="0">0 minutes (always fresh)</option><option value="600">10 minutes</option><option value="900">15 minutes</option><option value="1800">30 minutes</option>
+          <option value="3600">1 hour</option><option value="7200">2 hours</option><option value="18000">5 hours</option>
+          <option value="custom">Custom...</option>
+        </select>
+        <div id="saverCustom" class="row hide">
+          <input id="saverMin" class="num" type="number" min="0" max="2880" inputmode="numeric" placeholder="min" aria-label="Screensaver minutes">
+          <input id="saverSecIn" class="num" type="number" min="0" max="59" inputmode="numeric" placeholder="sec" aria-label="Screensaver seconds">
+          <button id="saverSet" class="chip">Set</button>
         </div>
       </div>
       <p class="muted small">Locked: the kids see KidsMode until a parent starts a timer. Free: the TV works normally between timers. Time's up and a used-up daily limit always lock it. Needs Sticky on.</p>
@@ -185,17 +202,10 @@
       <div id="nameList" class="names"></div>
     </section>
     <section class="card">
-      <h2><i data-lucide="chart-no-axes-column"></i> Usage</h2>
-      <table id="usageTable" class="usage">
-        <thead><tr><th></th><th>Today</th><th>7 days</th><th>30 days</th></tr></thead>
-        <tbody>
-          <tr><th>TV on</th><td id="uOn1"></td><td id="uOn7"></td><td id="uOn30"></td></tr>
-          <tr><th>Standby</th><td id="uSb1"></td><td id="uSb7"></td><td id="uSb30"></td></tr>
-          <tr><th>Locks applied</th><td id="uLk1"></td><td id="uLk7"></td><td id="uLk30"></td></tr>
-        </tbody>
-      </table>
-      <p class="muted small">Kept on the TV for 30 days. "TV on" is the time the screen was on; "Locks applied" counts a timer running out, Stop TV now and the Lock button. Standby is exact with the latest TV app and approximate in a browser or with an older app. A power-off at the wall counts as neither.</p>
-      <div class="row left"><button id="clearUsage" class="chip">Clear usage</button> <span id="usageMsg" class="muted small" role="status"></span></div>
+      <button id="usageBtn" class="rowbtn" aria-label="Usage">
+        <span><b><i data-lucide="chart-no-axes-column"></i> Usage</b><br><span id="usageSummary" class="muted small">How long the TV was on, off and in standby, and how often it was locked</span></span>
+        <i data-lucide="chevron-right"></i>
+      </button>
     </section>
     <section class="card">
       <h2><i data-lucide="tv"></i> This TV</h2>
@@ -209,6 +219,23 @@
       <p id="newCodeMsg" class="err" role="alert"></p>
       <div class="row left"><button id="newCodeBtn" class="chip">Connect</button><button id="forgetBtn" class="chip">Forget this TV</button></div>
       <p id="releaseP" class="muted small hide"><a href="#" id="releaseLink">Remove strict lock</a> (only if you set it up; lets the app be uninstalled)</p>
+    </section>
+  </main>
+
+  <main id="usageView" class="hide">
+    <div class="subhead"><button id="usageBack" class="round small-round" aria-label="Back"><i data-lucide="arrow-left"></i></button><h2>Usage</h2></div>
+    <section class="card">
+      <table id="usageTable" class="usage">
+        <thead><tr><th></th><th>Today</th><th>7 days</th><th>30 days</th></tr></thead>
+        <tbody>
+          <tr><th>TV on</th><td id="uOn1"></td><td id="uOn7"></td><td id="uOn30"></td></tr>
+          <tr><th>Off</th><td id="uOff1"></td><td id="uOff7"></td><td id="uOff30"></td></tr>
+          <tr><th>Standby</th><td id="uSv1"></td><td id="uSv7"></td><td id="uSv30"></td></tr>
+          <tr><th>Locks applied</th><td id="uLk1"></td><td id="uLk7"></td><td id="uLk30"></td></tr>
+        </tbody>
+      </table>
+      <p class="muted small">Kept on the TV for 30 days. <b>TV on</b>: the screen was on. <b>Off</b>: switched off at the wall or put to sleep with the remote's power button. <b>Standby</b>: the screensaver. <b>Locks applied</b>: a timer running out, Stop TV now and the Lock button. Off and standby are exact with the latest TV app and approximate in a browser or with an older app.</p>
+      <div class="row left"><button id="clearUsage" class="chip">Clear usage</button> <span id="usageMsg" class="muted small" role="status"></span></div>
     </section>
   </main>
 

@@ -36,16 +36,25 @@ class MainActivity : Activity() {
     }
 
     // standby (the remote's power button) is not a restart, so tell the page when the screen goes off and on (and for how long)
+    // the screensaver (daydream) keeps the screen on, so it has its own pair of signals
     private var screenOffAt = 0L
+    private var saverAt = 0L
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(c: Context, i: Intent) {
-            val js = if (i.action == Intent.ACTION_SCREEN_OFF) {
-                screenOffAt = System.currentTimeMillis()
-                "window.kmScreen&&window.kmScreen('off')"
-            } else {
-                val off = if (screenOffAt > 0L) System.currentTimeMillis() - screenOffAt else 0L
-                screenOffAt = 0L
-                "window.kmScreen&&window.kmScreen('on',$off)"
+            val now = System.currentTimeMillis()
+            val js = when (i.action) {
+                Intent.ACTION_SCREEN_OFF -> { screenOffAt = now; "window.kmScreen&&window.kmScreen('off')" }
+                Intent.ACTION_DREAMING_STARTED -> { saverAt = now; "window.kmSaver&&window.kmSaver('start')" }
+                Intent.ACTION_DREAMING_STOPPED -> {
+                    val ran = if (saverAt > 0L) now - saverAt else 0L
+                    saverAt = 0L
+                    "window.kmSaver&&window.kmSaver('stop',$ran)"
+                }
+                else -> {
+                    val off = if (screenOffAt > 0L) now - screenOffAt else 0L
+                    screenOffAt = 0L
+                    "window.kmScreen&&window.kmScreen('on',$off)"
+                }
             }
             web.evaluateJavascript(js, null)
         }
@@ -76,7 +85,7 @@ class MainActivity : Activity() {
             }
         }
         installBridge()
-        registerReceiver(screenReceiver, IntentFilter().apply { addAction(Intent.ACTION_SCREEN_OFF); addAction(Intent.ACTION_SCREEN_ON) })
+        registerReceiver(screenReceiver, IntentFilter().apply { addAction(Intent.ACTION_SCREEN_OFF); addAction(Intent.ACTION_SCREEN_ON); addAction(Intent.ACTION_DREAMING_STARTED); addAction(Intent.ACTION_DREAMING_STOPPED) })
         web.loadUrl(pageUrl)
         setContentView(web)
         web.requestFocus()

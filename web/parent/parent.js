@@ -5,7 +5,7 @@ const icons = () => { if (window.lucide) window.lucide.createIcons(); };
 let conn = null, room = { tv: false, parents: 0, expiresAt: null };
 let st = null; // the TV's latest state, with the time we received it
 let connState = 'connecting';
-let view = 'main'; // 'main' | 'settings'
+let view = 'main'; // 'main' | 'settings' | 'usage'
 let kind = 'reward';
 let pendingUnlock = null; // a code typed in the unlock window, kept while we create the parental code first
 let account = store.get('account'); // {username, token, code} when logged in on this phone
@@ -23,7 +23,7 @@ function forget(message) {
   $('err').textContent = message || '';
 }
 // settings that can still be changed while the TV is off: the room keeps them for the TV (and the screen shows them at once)
-const QUEUEABLE = ['defSelect', 'daySelect', 'idleSelect2', 'freshOn', 'freshSelect', 'defMin', 'defSec', 'defSet', 'dayMin', 'daySec', 'daySet', 'freshMin', 'freshSecIn', 'freshSet', 'pinOld', 'pinNew', 'pinSave', 'stickyBox', 'changeLimit'];
+const QUEUEABLE = ['defSelect', 'daySelect', 'idleSelect2', 'freshOn', 'freshSelect', 'saverOn', 'saverSelect', 'saverMin', 'saverSecIn', 'saverSet', 'defMin', 'defSec', 'defSet', 'dayMin', 'daySec', 'daySet', 'freshMin', 'freshSecIn', 'freshSet', 'pinOld', 'pinNew', 'pinSave', 'stickyBox', 'changeLimit'];
 function applyLocal(m) {
   if (!st || m.t !== 'config') return;
   if (m.defaultSec !== undefined) st.defaultSec = m.defaultSec;
@@ -31,6 +31,8 @@ function applyLocal(m) {
   if (typeof m.idleFree === 'boolean') st.idleFree = m.idleFree;
   if (typeof m.sticky === 'boolean') st.sticky = m.sticky;
   if (typeof m.freshOn === 'boolean') st.fresh = { ...st.fresh, on: m.freshOn };
+  if (typeof m.saverOn === 'boolean') st.saver = { ...st.saver, on: m.saverOn };
+  if (m.saverSec !== undefined) st.saver = { ...st.saver, afterSec: m.saverSec };
   if (m.freshSec !== undefined) st.fresh = { ...st.fresh, afterSec: m.freshSec };
   if (typeof m.removeName === 'string') st.names = (st.names || []).filter((n) => n !== m.removeName);
 }
@@ -81,6 +83,7 @@ function render() {
   const showView = setupNow ? 'settings' : view;
   $('mainView').classList.toggle('hide', showView !== 'main');
   $('settingsView').classList.toggle('hide', showView !== 'settings');
+  $('usageView').classList.toggle('hide', showView !== 'usage');
   $('backBtn').classList.toggle('hide', setupNow);
   $('settingsTitle').textContent = setupNow ? 'Set up this TV' : 'Settings';
   $('setupHint').classList.toggle('hide', !setupNow);
@@ -132,8 +135,9 @@ function render() {
     const dur = (sec) => (sec < 60 ? Math.round(sec) + 's' : brief(Math.floor(sec / 60) * 60));
     for (const [n, k] of [[1, 'today'], [7, 'd7'], [30, 'd30']]) {
       const u = s.stats[k];
-      $('uOn' + n).textContent = dur(u.on); $('uSb' + n).textContent = dur(u.sb); $('uLk' + n).textContent = u.lk;
+      $('uOn' + n).textContent = dur(u.on); $('uOff' + n).textContent = dur(u.off || 0); $('uSv' + n).textContent = dur(u.sv || 0); $('uLk' + n).textContent = u.lk;
     }
+    $('usageSummary').textContent = 'Today: on ' + dur(s.stats.today.on) + ', off ' + dur(s.stats.today.off || 0) + ', standby ' + dur(s.stats.today.sv || 0) + ', locked ' + s.stats.today.lk + 'x';
   }
   // nudge
   renderNudge(s, online);
@@ -143,6 +147,7 @@ function render() {
   if (s) fillNames(s.names || []);
 
   // settings
+  if (s && s.saver) { if (document.activeElement !== $('saverOn')) $('saverOn').checked = !!s.saver.on; paintSel($('saverSelect'), s.saver.afterSec); $('saverFields').classList.toggle('hide', !s.saver.on); }
   if (s && s.fresh) { if (document.activeElement !== $('freshOn')) $('freshOn').checked = !!s.fresh.on; paintSel($('freshSelect'), s.fresh.afterSec); $('freshFields').classList.toggle('hide', !s.fresh.on); }
   if (s) { paintSel($('defSelect'), s.defaultSec || 0); paintSel($('daySelect'), s.dailySec || 0); setSelect($('idleSelect2'), s.idleFree ? 'free' : 'locked'); }
   $('stickyRow').classList.toggle('hide', !(s && s.app));
@@ -323,6 +328,8 @@ $('allowOffBtn').onclick = () => send({ t: 'allowoff', on: true });
 $('setupFinish').onclick = () => send({ t: 'config', done: true });
 $('settingsBtn').onclick = () => { view = 'settings'; render(); window.scrollTo(0, 0); };
 $('backBtn').onclick = () => { view = 'main'; render(); };
+$('usageBtn').onclick = () => { view = 'usage'; render(); window.scrollTo(0, 0); };
+$('usageBack').onclick = () => { view = 'settings'; render(); window.scrollTo(0, 0); };
 // default timer and daily limit: a list, or "Custom..." with minutes and seconds
 function customPicker(sel, row, minId, secId, setBtn, key, maxSec, what) {
   $(sel).onchange = () => {
@@ -343,6 +350,8 @@ function customPicker(sel, row, minId, secId, setBtn, key, maxSec, what) {
   };
 }
 customPicker('defSelect', 'defCustom', 'defMin', 'defSec', 'defSet', 'defaultSec', 480 * 60, 'The default timer');
+customPicker('saverSelect', 'saverCustom', 'saverMin', 'saverSecIn', 'saverSet', 'saverSec', 172800, 'The screensaver time');
+$('saverOn').onchange = () => send({ t: 'config', saverOn: $('saverOn').checked });
 customPicker('freshSelect', 'freshCustom', 'freshMin', 'freshSecIn', 'freshSet', 'freshSec', 172800, 'The break');
 $('freshOn').onchange = () => send({ t: 'config', freshOn: $('freshOn').checked });
 customPicker('daySelect', 'dayCustom', 'dayMin', 'daySec', 'daySet', 'dailySec', 86400, 'The daily limit');

@@ -397,7 +397,7 @@ test('new pair code: needs the parental code, the TV switches and tells the phon
   e.c.handle({ t: 'newcode', pin: '1234' });
   assert.equal(e.replies.at(-1).code, 'NEW234');
   assert.equal(made, 2);
-  assert.equal(e.last().v, 9);
+  assert.equal(e.last().v, 10);
   e.c.handle({ t: 'reload' });
   assert.equal(reloaded, 1);
 });
@@ -732,7 +732,7 @@ test('usage: time on, standby and locks are counted per day; clearing needs the 
   e.c.publish();
   const st = e.last().stats;
   assert.ok(st.today.on >= 64 && st.today.on <= 70, 'on ' + st.today.on);
-  assert.equal(st.today.sb, 30);
+  assert.equal(st.today.off, 30);
   assert.equal(st.today.lk, 2);
   assert.deepEqual(st.d30, st.today);
   e.c.handle({ t: 'clearstats', pin: '0000' });
@@ -740,6 +740,33 @@ test('usage: time on, standby and locks are counted per day; clearing needs the 
   assert.equal(e.last().stats.today.lk, 2);
   e.c.handle({ t: 'clearstats', pin: '1234' });
   assert.equal(e.last().stats.today.lk, 0);
-  assert.equal(e.last().stats.d30.sb, 0);
+  assert.equal(e.last().stats.d30.off, 0);
   assert.ok(JSON.stringify(e.last()).length < 1500); // the room drops messages over 2048 characters
+});
+
+test('screensaver: its own switch and length, counted as standby, not as TV on; wall power-off time is counted as off', () => {
+  const e = make({ settings: { ready: true, defaultSec: 1800, fresh: { on: true, afterSec: 600 }, saver: { on: true, afterSec: 1800 } } });
+  e.c.publish();
+  assert.deepEqual(e.last().saver, { on: true, afterSec: 1800 });
+  e.c.handle({ t: 'timer', op: 'start', sec: 7200 });
+  e.c.screensaver(true);
+  for (let i = 0; i < 20; i++) { e.t += 1000; e.c.tick(); } // not counted as on
+  e.c.screensaver(false);
+  assert.equal(e.c.afterBreak(15 * 60000, 'saver'), false); // 15 min of screensaver < 30 min: no fresh start (an off of 15 min would be)
+  assert.equal(e.last().timer.leftMs > 0, true);
+  assert.equal(e.c.afterBreak(31 * 60000, 'saver'), true);
+  e.c.publish();
+  assert.equal(e.last().stats.today.sv, 46 * 60);
+  assert.equal(e.last().stats.today.off, 0);
+  assert.ok(e.last().stats.today.on < 5);
+  const off = make({ settings: { ready: true } });
+  assert.equal(off.c.afterBreak(15 * 60000), true); // sleep of 15 min >= 10: fresh
+  const sw = make({ settings: { ready: true, saver: { on: false, afterSec: 0 } } });
+  assert.equal(sw.c.afterBreak(99 * 60000, 'saver'), false); // the screensaver rule is off
+  const wall = make({ settings: { ready: true }, seenAt: 1_000_000 }, 1_000_000 + 3600000, { boot: true });
+  wall.c.publish();
+  assert.equal(wall.last().stats.today.off, 3600);
+  const set = make();
+  set.c.handle({ t: 'config', saverOn: false, saverSec: 3600 });
+  assert.deepEqual(set.last().saver, { on: false, afterSec: 3600 });
 });
