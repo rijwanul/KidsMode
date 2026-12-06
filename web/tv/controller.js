@@ -190,6 +190,10 @@ export function createController({
       setPin(code);
       reply('pin', true);
     },
+    verify(m) { // only checks the code (used by the phone's idle lock); changes nothing
+      const r = checkPin(m.pin);
+      reply('verify', r.ok, r.ok ? undefined : r);
+    },
     unlock(m) {
       const r = checkPin(m.pin);
       if (!r.ok) return reply('unlock', false, r);

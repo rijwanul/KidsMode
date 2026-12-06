@@ -52,7 +52,7 @@ function render() {
   $('parentsPill').textContent = room.parents + (room.parents === 1 ? ' parent' : ' parents');
   if (room.expiresAt) $('meta').textContent = 'Paired for another ' + timeLeft(room.expiresAt - Date.now());
   for (const b of document.querySelectorAll('#app button, #app select, #app input:not(#pinInput)')) {
-    if (b.closest('#pinModal') || b.id === 'backBtn' || b.id === 'forgetBtn' || b.id === 'userBtn') continue;
+    if (b.closest('#pinModal') || b.closest('#gateModal') || b.id === 'backBtn' || b.id === 'forgetBtn' || b.id === 'userBtn') continue;
     b.disabled = !online;
   }
 
@@ -183,6 +183,9 @@ function onReply(r) {
   if (r.cmd === 'unlock') {
     if (r.ok) closePin();
     else $('pinErr').textContent = r.err === 'wait' ? waitText(r) : r.err === 'nopin' ? 'No code is set yet.' : 'Wrong code.' + (r.left ? ' ' + r.left + ' tries left.' : '');
+  } else if (r.cmd === 'verify') {
+    if (r.ok) { gateOpen = false; $('gateModal').classList.add('hide'); touch(); }
+    else $('gateErr').textContent = r.err === 'wait' ? waitText(r) : 'Wrong code.' + (r.left ? ' ' + r.left + ' tries left.' : '');
   } else if (r.cmd === 'pin') {
     if (!$('pinModal').classList.contains('hide') && $('pinModal').dataset.mode === 'create') {
       if (r.ok && pendingUnlock) { const c = pendingUnlock; closePin(); send({ t: 'unlock', pin: c }); } else $('pinErr').textContent = 'Could not save the code.';
@@ -267,6 +270,32 @@ $('app').addEventListener('click', (e) => {
   else if (b.dataset.extend) send({ t: 'timer', op: 'extend', sec: +b.dataset.extend });
   else if (b.dataset.break) send({ t: 'break', sec: +b.dataset.break });
 });
+
+// ---- idle lock: ask for the parental code again after the phone sat idle ----------------------
+let idleSec = store.get('idle'); if (idleSec === null) idleSec = 120;
+let gateOpen = false;
+let lastActive = Math.min(Date.now(), +store.get('active') || Date.now());
+function touch() { lastActive = Date.now(); store.set('active', lastActive); }
+['pointerdown', 'keydown', 'touchstart'].forEach((ev) => addEventListener(ev, () => { if (!gateOpen) touch(); }, true));
+function checkIdle() {
+  if (gateOpen || !idleSec || !st || st.pinSet !== true) return;
+  if (Date.now() - lastActive < idleSec * 1000) return;
+  gateOpen = true;
+  $('gateInput').value = ''; $('gateErr').textContent = '';
+  $('gateModal').classList.remove('hide');
+  if (!$('pinModal').classList.contains('hide')) closePin();
+  $('gateInput').focus();
+}
+setInterval(checkIdle, 1000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) checkIdle(); });
+$('gateOk').onclick = () => {
+  const code = $('gateInput').value;
+  if (!/^\d{4}$/.test(code)) { $('gateErr').textContent = 'The code is 4 digits.'; return; }
+  if (!send({ t: 'verify', pin: code })) $('gateErr').textContent = 'No connection to the TV. Try again.';
+};
+$('gateInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('gateOk').click(); });
+$('idleSelect').value = String(idleSec);
+$('idleSelect').onchange = () => { idleSec = +$('idleSelect').value; store.set('idle', idleSec); touch(); };
 
 // ---- pairing ---------------------------------------------------------------------------------
 function join(code, firstTime, creds = credsFor(code)) {

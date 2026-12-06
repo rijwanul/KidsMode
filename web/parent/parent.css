@@ -60,3 +60,5 @@ button:disabled { opacity: .45; cursor: default; }
 .wide-chip { width: 100%; margin-top: 14px; }
 .join .small a { color: var(--accent); }
 .names .chip.me { background: #e8f0ff; border-color: #cddcff; }
+
+.modal.gate { background: #eef1f8; z-index: 60; }
