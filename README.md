@@ -25,7 +25,7 @@ A parent's phone controls a kids' Android TV: send a YouTube video, set a screen
 |---|---|---|
 | <img src="https://unpkg.com/lucide-static@1.88.0/icons/link.svg" width="18" height="18" alt=""> | **Pair with a code or a QR scan.** The TV shows a 6-character code and a QR code; the parent types the code or scans the QR on their phone. No app to install on the phone. | <img src="https://unpkg.com/lucide-static@1.88.0/icons/check.svg" width="18" height="18" alt=""> done |
 | <img src="https://unpkg.com/lucide-static@1.88.0/icons/users.svg" width="18" height="18" alt=""> | **Several parents, one TV.** Up to 8 phones can share the same code and see the same state. | <img src="https://unpkg.com/lucide-static@1.88.0/icons/check.svg" width="18" height="18" alt=""> done |
-| <img src="https://unpkg.com/lucide-static@1.88.0/icons/clock.svg" width="18" height="18" alt=""> | **24-hour pairing.** The phone remembers the TV for 24 hours, then the code expires and a new one is shown. | <img src="https://unpkg.com/lucide-static@1.88.0/icons/check.svg" width="18" height="18" alt=""> done |
+| <img src="https://unpkg.com/lucide-static@1.88.0/icons/clock.svg" width="18" height="18" alt=""> | **24-hour pairing.** The phone remembers the TV for 24 hours, then the code expires and a new one is shown. With a parent account (user icon on the phone) it lasts 30 days. | <img src="https://unpkg.com/lucide-static@1.88.0/icons/check.svg" width="18" height="18" alt=""> done |
 | <img src="https://unpkg.com/lucide-static@1.88.0/icons/play.svg" width="18" height="18" alt=""> | **Send a YouTube video** to play on the TV. If a video can't be embedded, the parent is told right away. | <img src="https://unpkg.com/lucide-static@1.88.0/icons/check.svg" width="18" height="18" alt=""> done |
 | <img src="https://unpkg.com/lucide-static@1.88.0/icons/timer.svg" width="18" height="18" alt=""> | **Timer** with extend, cancel and "stop now". Runs on the TV, so it survives a dropped connection and a restart. | <img src="https://unpkg.com/lucide-static@1.88.0/icons/check.svg" width="18" height="18" alt=""> done |
 | <img src="https://unpkg.com/lucide-static@1.88.0/icons/octagon-x.svg" width="18" height="18" alt=""> | **"Time to rest" screen** with no dismiss button. It ends only when a parent adds time, takes a break or unlocks. A daily limit, a 3-2-1 greeting after power-off, an Unlock with a parental code, and a message board with rewards are included. | <img src="https://unpkg.com/lucide-static@1.88.0/icons/check.svg" width="18" height="18" alt=""> done |
@@ -71,7 +71,7 @@ sequenceDiagram
 
 - The **TV page and the TV app are the same web page.** The Android app is a thin shell that opens it, so most updates arrive through GitHub Pages with no re-installing.
 - The **timer runs on the TV**, not the phone. The Worker only carries commands and status.
-- The **code is the password**, valid for 24 hours, shown only on the TV. A TV's secret key stops anyone else from taking over its room.
+- The **code is the password**, valid for 24 hours (30 days once the TV has accounts), shown only on the TV. A TV's secret key stops anyone else from taking over its room.
 
 ## <img src="https://unpkg.com/lucide-static@1.88.0/icons/folder-tree.svg" width="18" height="18" alt=""> Repository layout
 

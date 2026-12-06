@@ -12,6 +12,7 @@
     <p id="err" class="err" role="alert"></p>
     <button id="connectBtn" class="primary wide">Connect</button>
   </div>
+  <p class="small"><a href="#" id="loginLink">Have an account? Log in</a></p>
 </section>
 
 <div id="app" class="hide">
@@ -19,6 +20,8 @@
     <div class="brand"><img src="../icon.svg" alt=""><b>KidsMode</b><span id="tvPill" class="pill">...</span></div>
     <button id="lockBtn" class="lockbtn" aria-label="Unlock"><span id="lockIcon"><i data-lucide="lock-open"></i></span><span id="lockLbl">Unlock</span></button>
   </header>
+
+  <button id="userBtn" class="userbtn" aria-label="Account"><i data-lucide="user-round"></i></button>
 
   <main id="mainView">
     <div id="banner" class="banner hide" role="alert"></div>
@@ -149,6 +152,30 @@
       <p id="pinErr" class="err" role="alert"></p>
       <div class="row"><button id="pinCancel" class="chip">Cancel</button><button id="pinOk" class="primary">OK</button></div>
     </div>
+  </div>
+</div>
+<div id="acctModal" class="modal hide" role="dialog" aria-modal="true" aria-labelledby="acctTitle">
+  <div class="sheet">
+    <h2 id="acctTitle">Account</h2>
+    <div id="acctOut">
+      <div class="seg"><button data-acct="login" class="on">Log in</button><button data-acct="register">Create account</button></div>
+      <input id="aUser" class="field txt" maxlength="24" autocapitalize="none" autocomplete="username" spellcheck="false" placeholder="Username" aria-label="Username">
+      <input id="aPass" class="field txt" type="password" maxlength="128" autocomplete="current-password" placeholder="Password (4 or more characters)" aria-label="Password">
+      <div id="regFields" class="hide">
+        <input id="aCode" class="field txt" maxlength="8" autocapitalize="characters" autocomplete="off" placeholder="TV code" aria-label="TV code">
+        <input id="aPin" class="field txt" type="password" inputmode="numeric" maxlength="4" placeholder="Parental code (4 digits)" aria-label="Parental code">
+        <p class="muted small">A new account needs the TV's code and its parental code. Set the parental code first (Unlock, or Settings).</p>
+      </div>
+    </div>
+    <div id="acctIn" class="hide">
+      <p>Signed in as <b id="aName"></b></p>
+      <p class="muted small">Accounts on this TV</p>
+      <div id="aList" class="names"></div>
+      <input id="aRemPin" class="field txt hide" type="password" inputmode="numeric" maxlength="4" placeholder="Parental code to remove" aria-label="Parental code">
+      <button id="aLogout" class="chip wide-chip">Log out</button>
+    </div>
+    <p id="acctErr" class="err" role="alert"></p>
+    <div class="row"><button id="acctClose" class="chip">Close</button><button id="acctGo" class="primary">Log in</button></div>
   </div>
 </div>
 <script type="module" src="parent.js"></script></body></html>

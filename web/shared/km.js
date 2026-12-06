@@ -1,7 +1,8 @@
 // KidsMode shared client: pairing codes, local storage and a WebSocket that reconnects by itself.
 export const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // no 0 O 1 I
 export const TTL_MS = 24 * 60 * 60 * 1000;
-export const FATAL = { 4001: 'code_taken', 4002: 'replaced', 4003: 'bad_key', 4004: 'no_tv', 4009: 'room_full', 4010: 'expired' };
+export const OWNED_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+export const FATAL = { 4001: 'code_taken', 4002: 'replaced', 4003: 'bad_key', 4004: 'no_tv', 4005: 'login_required', 4009: 'room_full', 4010: 'expired' };
 
 const PROD = 'wss://user123gen.rijwanul-hoque.workers.dev/km/ws/';
 
@@ -13,6 +14,22 @@ export function apiBase() {
     if (q) return q.replace(/\/$/, '') + '/km/ws/';
   }
   return PROD;
+}
+
+// HTTP side of the same worker: https://<worker>/km/auth/<path>
+export function authBase() {
+  return apiBase().replace(/^ws/, 'http').replace(/\/km\/ws\/$/, '/km/auth/');
+}
+// POST JSON to the account endpoints; always resolves to {ok, status, ...body} (never throws)
+export async function authCall(path, data) {
+  try {
+    const res = await fetch(authBase() + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(data || {}) });
+    let body = {};
+    try { body = await res.json(); } catch { /* no body */ }
+    return { status: res.status, ...body, ok: !!body.ok };
+  } catch {
+    return { ok: false, status: 0, error: 'network' };
+  }
 }
 
 function randomFrom(chars, n) {
@@ -68,10 +85,10 @@ export function brief(sec) {
 
 // connect({code, role, key}, {onState, onMessage, onFatal}) -> { send(obj), close() }
 // onState: 'connecting' | 'open' | 'reconnecting'. onFatal(code, reason) ends the connection for good.
-export function connect({ code, role, key }, { onState = () => {}, onMessage = () => {}, onFatal = () => {} }) {
+export function connect({ code, role, key, user, token }, { onState = () => {}, onMessage = () => {}, onFatal = () => {} }) {
   let ws = null, stopped = false, attempt = 0, retryTimer = 0, pingTimer = 0, pongTimer = 0;
 
-  const url = () => apiBase() + code + '?role=' + role + (role === 'tv' ? '&k=' + encodeURIComponent(key) : '');
+  const url = () => apiBase() + code + '?role=' + role + (role === 'tv' ? '&k=' + encodeURIComponent(key) : user ? '&u=' + encodeURIComponent(user) : '');
 
   function clearTimers() { clearTimeout(retryTimer); clearInterval(pingTimer); clearTimeout(pongTimer); }
 
@@ -79,7 +96,8 @@ export function connect({ code, role, key }, { onState = () => {}, onMessage = (
     if (stopped) return;
     clearTimers();
     onState(attempt === 0 ? 'connecting' : 'reconnecting');
-    const sock = (ws = new WebSocket(url()));
+    // the login token travels as a sub-protocol, not in the address, so it never lands in logs
+    const sock = (ws = token && user ? new WebSocket(url(), ['km.v1', 'tok.' + token]) : new WebSocket(url()));
     sock.onopen = () => {
       attempt = 0;
       onState('open');

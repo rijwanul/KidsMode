@@ -1,4 +1,4 @@
-import { normalizeCode, validCode, formatCode, store, connect, timeLeft, clockText, brief } from '../shared/km.js';
+import { normalizeCode, validCode, formatCode, store, connect, authCall, timeLeft, clockText, brief } from '../shared/km.js';
 import { parseVideoId, describeError, checkEmbeddable } from '../shared/yt.js';
 
 const $ = (id) => document.getElementById(id);
@@ -10,6 +10,9 @@ let bannerKey = null;
 let view = 'main'; // 'main' | 'settings'
 let kind = 'reward';
 let pendingUnlock = null; // a code typed in the unlock window, kept while we create the parental code first
+let account = store.get('account'); // {username, token, code} when logged in on this phone
+let currentCode = null, authTried = false, registering = false, acctMode = 'login', removeTarget = null;
+const credsFor = (code) => (account && account.code === code ? { user: account.username, token: account.token } : {});
 
 function show(paired) { $('join').classList.toggle('hide', paired); $('app').classList.toggle('hide', !paired); }
 function forget(message) {
@@ -49,7 +52,7 @@ function render() {
   $('parentsPill').textContent = room.parents + (room.parents === 1 ? ' parent' : ' parents');
   if (room.expiresAt) $('meta').textContent = 'Paired for another ' + timeLeft(room.expiresAt - Date.now());
   for (const b of document.querySelectorAll('#app button, #app select, #app input:not(#pinInput)')) {
-    if (b.closest('#pinModal') || b.id === 'backBtn' || b.id === 'forgetBtn') continue;
+    if (b.closest('#pinModal') || b.id === 'backBtn' || b.id === 'forgetBtn' || b.id === 'userBtn') continue;
     b.disabled = !online;
   }
 
@@ -266,20 +269,28 @@ $('app').addEventListener('click', (e) => {
 });
 
 // ---- pairing ---------------------------------------------------------------------------------
-function join(code, firstTime) {
+function join(code, firstTime, creds = credsFor(code)) {
   if (conn) conn.close();
+  currentCode = code;
   $('codeShown').textContent = formatCode(code);
-  conn = connect({ code, role: 'parent' }, {
+  conn = connect({ code, role: 'parent', ...creds }, {
     onState(s) { connState = s; if (s === 'open') send({ t: 'sync' }); render(); },
     onMessage(m) {
       if (m.t === 'room') {
         if (firstTime) { store.set('parent', { code, pairedAt: Date.now(), expiresAt: m.expiresAt }); firstTime = false; }
-        room = m; show(true);
+        room = m; authTried = false; show(true);
       } else if (m.t === 'state') st = { ...m, rx: performance.now() };
       else if (m.t === 'reply') onReply(m);
       render();
     },
     onFatal(c, reason) {
+      if (reason === 'login_required') {
+        if (registering) return; // we are signing up right now; the new login joins in a moment
+        if (account && account.code === code && !authTried) { authTried = true; join(code, false); return; }
+        forget('This TV belongs to accounts. Log in to continue.');
+        openAcct('login');
+        return;
+      }
       const text = { no_tv: 'No TV is using this code. Check the code on the TV.', room_full: 'This TV already has 8 parents connected.', expired: 'This code has expired. Enter the new code from the TV.', code_taken: 'Something went wrong with this code.', bad_key: 'Something went wrong with this code.', replaced: 'Disconnected.' }[reason];
       forget(text);
     },
@@ -295,6 +306,100 @@ $('connectBtn').onclick = () => {
 $('codeInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('connectBtn').click(); });
 setInterval(render, 1000);
 
+// ---- accounts ----------------------------------------------------------------------------------
+const authText = (r) => ({
+  username_taken: 'That username is taken.', invalid_username: 'Username: 3 to 24 letters, numbers, . _ or -.', invalid_password: 'Password: 4 to 128 characters.',
+  bad_login: 'Wrong username or password.', bad_pin: 'Wrong parental code.', no_pin: 'This TV has no parental code yet. Set one first (Unlock, or Settings).',
+  no_tv: 'No TV is using this code.', too_many: 'This TV already has 8 accounts.', already: 'That account is already on this TV.', bad_code: 'The TV code is 6 letters and numbers.',
+  invalid_pin: 'The parental code is 4 digits.', network: 'No connection. Try again.',
+}[r.error] || (r.error === 'wait' ? 'Too many tries. Wait ' + (r.wait || 60) + ' seconds.' : 'Something went wrong.'));
+function paintAcct() {
+  const inn = !!account;
+  $('acctOut').classList.toggle('hide', inn);
+  $('acctIn').classList.toggle('hide', !inn);
+  $('acctGo').classList.toggle('hide', inn);
+  $('regFields').classList.toggle('hide', acctMode !== 'register');
+  for (const b of document.querySelectorAll('#acctOut [data-acct]')) b.classList.toggle('on', b.dataset.acct === acctMode);
+  $('acctTitle').textContent = inn ? 'Account' : acctMode === 'register' ? 'Create account' : 'Log in';
+  $('acctGo').textContent = acctMode === 'register' ? 'Create account' : 'Log in';
+  $('aPass').autocomplete = acctMode === 'register' ? 'new-password' : 'current-password';
+  if (inn) $('aName').textContent = account.username;
+}
+async function loadAccounts() {
+  if (!account) return;
+  const r = await authCall('list', { username: account.username, token: account.token });
+  $('aList').innerHTML = '';
+  if (!r.ok) { $('aList').textContent = '-'; return; }
+  for (const n of r.accounts) {
+    const b = document.createElement('button');
+    b.className = 'chip' + (n === account.username ? ' me' : '');
+    b.dataset.remove = n;
+    b.textContent = n + (n === account.username ? ' (you)' : '');
+    $('aList').append(b);
+  }
+}
+function openAcct(mode) {
+  acctMode = mode || 'login';
+  removeTarget = null;
+  $('acctErr').textContent = ''; $('aRemPin').classList.add('hide'); $('aRemPin').value = '';
+  if (acctMode === 'register' && currentCode && !$('aCode').value) $('aCode').value = formatCode(currentCode);
+  paintAcct();
+  $('acctModal').classList.remove('hide');
+  if (account) loadAccounts();
+}
+const closeAcct = () => $('acctModal').classList.add('hide');
+$('userBtn').onclick = () => openAcct('login');
+$('loginLink').onclick = (e) => { e.preventDefault(); openAcct('login'); };
+$('acctClose').onclick = closeAcct;
+$('acctOut').addEventListener('click', (e) => { const b = e.target.closest('[data-acct]'); if (b) { acctMode = b.dataset.acct; $('acctErr').textContent = ''; if (acctMode === 'register' && currentCode && !$('aCode').value) $('aCode').value = formatCode(currentCode); paintAcct(); } });
+function startSession(r) {
+  account = { username: r.username, token: r.token, code: r.code };
+  store.set('account', account);
+  $('aPass').value = ''; $('aPin').value = '';
+  closeAcct();
+  authTried = false; registering = false;
+  join(r.code, true, { user: r.username, token: r.token });
+}
+$('acctGo').onclick = async () => {
+  $('acctErr').textContent = '';
+  const username = $('aUser').value.trim().toLowerCase(), password = $('aPass').value;
+  $('acctGo').disabled = true;
+  let r;
+  if (acctMode === 'register') {
+    registering = true;
+    r = await authCall('register', { username, password, code: normalizeCode($('aCode').value), pin: $('aPin').value });
+  } else r = await authCall('login', { username, password });
+  $('acctGo').disabled = false;
+  if (r.ok) startSession(r); else { registering = false; $('acctErr').textContent = authText(r); }
+};
+$('aPass').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('acctGo').click(); });
+$('aLogout').onclick = async () => {
+  const a = account;
+  account = null; store.del('account'); store.del('parent');
+  if (a) authCall('logout', { username: a.username, token: a.token });
+  closeAcct();
+  forget('');
+};
+$('aList').onclick = (e) => {
+  const b = e.target.closest('button');
+  if (!b || !b.dataset.remove) return;
+  removeTarget = b.dataset.remove;
+  $('aRemPin').placeholder = 'Parental code to remove ' + removeTarget;
+  $('aRemPin').classList.remove('hide'); $('aRemPin').value = ''; $('aRemPin').focus();
+};
+$('aRemPin').addEventListener('input', async () => {
+  const pin = $('aRemPin').value;
+  if (!removeTarget || !/^\d{4}$/.test(pin) || !account) return;
+  if (!confirm('Remove the account "' + removeTarget + '" from this TV?')) { $('aRemPin').value = ''; return; }
+  const r = await authCall('remove', { code: account.code, pin, username: removeTarget });
+  $('acctErr').textContent = r.ok ? '' : authText(r);
+  $('aRemPin').value = '';
+  if (r.ok) {
+    const gone = removeTarget; removeTarget = null; $('aRemPin').classList.add('hide');
+    if (gone === account.username) { account = null; store.del('account'); store.del('parent'); closeAcct(); forget(''); } else loadAccounts();
+  }
+});
+
 // opened from the TV's QR code: ?code=ABC123 pairs at once
 const params = new URLSearchParams(location.search);
 const fromLink = normalizeCode(params.get('code'));
@@ -308,5 +413,6 @@ if (params.has('code')) { // keep the code out of the address bar and history (o
 const saved = store.get('parent');
 if (validCode(fromLink)) { $('codeInput').value = fromLink; join(fromLink, true); }
 else if (saved && validCode(saved.code) && saved.expiresAt > Date.now()) join(saved.code, false);
+else if (account && validCode(account.code)) join(account.code, true); // a logged-in phone finds its TV by itself
 else if (saved) store.del('parent');
 icons();

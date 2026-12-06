@@ -1,4 +1,4 @@
-import { TTL_MS, randomCode, randomKey, formatCode, store, connect, timeLeft, clockText, spoken, brief } from '../shared/km.js';
+import { TTL_MS, OWNED_TTL_MS, randomCode, randomKey, formatCode, store, connect, timeLeft, clockText, spoken, brief } from '../shared/km.js';
 import { celebrateSound, confetti } from './fx.js';
 import { createController } from './controller.js';
 import { createPlayer } from './player.js';
@@ -25,9 +25,10 @@ function newSession() {
   store.set('tv', s);
   return s;
 }
+const ttlOf = (s) => (s && s.owned ? OWNED_TTL_MS : TTL_MS);
 function session() {
   const s = store.get('tv');
-  return s && Date.now() - s.createdAt < TTL_MS - MARGIN ? s : newSession();
+  return s && Date.now() - s.createdAt < ttlOf(s) - MARGIN ? s : newSession();
 }
 function log(text) {
   const li = document.createElement('li');
@@ -50,6 +51,10 @@ function setStatus(text, cls) { $('status').textContent = text; $('status').clas
 function renderRoom() {
   const n = room.parents;
   if (n > 0) setStatus(n === 1 ? '1 parent connected' : n + ' parents connected', 'ok');
+  // a TV that belongs to accounts keeps its code for 30 days after the last visit
+  const s = store.get('tv');
+  if (s && !!s.owned !== !!room.owned) store.set('tv', { ...s, owned: !!room.owned });
+  if (room.owned) $('ownedNote').textContent = 'This TV has accounts: log in on your phone.'; else $('ownedNote').textContent = '';
   if (room.expiresAt) $('meta').textContent = 'This code works for ' + timeLeft(room.expiresAt - Date.now());
 }
 
@@ -151,23 +156,34 @@ const player = createPlayer($('player'), {
 const controller = createController({
   loadSaved: () => store.get('tvstate'),
   save: (s) => store.set('tvstate', s),
-  send: (m) => { render(m); if (conn) conn.send(m); },
+  send: (m) => { render(m); if (conn) conn.send(m); sendAuth(); },
   player,
   onEvent,
   isApp: () => !!window.KidsModeApp, // injected by the Android TV app, only into pages from our own site
   kiosk: (op) => window.KidsModeApp.postMessage(op),
 });
 
+// the room needs the parental code's salt + hash to check account sign-ups; send it when it is new
+let sentAuth = '';
+function sendAuth() {
+  const a = controller.authInfo();
+  if (!a || !conn || a.hash === sentAuth) return;
+  if (conn.send({ t: 'auth', ...a })) sentAuth = a.hash;
+}
+
 // ---- connection ----------------------------------------------------------------------------
+let connectedAt = 0;
 function start() {
   if (conn) conn.close();
   const s = session();
+  connectedAt = Date.now();
+  if (s.owned) { s.createdAt = connectedAt; store.set('tv', s); } // the server keeps an owned room for 30 days after the TV's last visit
   $('code').textContent = formatCode(s.code);
   $('wmCode').textContent = formatCode(s.code); // a faint code on the time's up screen, so a parent can always pair a phone to unlock
   drawQr(s.code);
   conn = connect({ code: s.code, role: 'tv', key: s.key }, {
     onState(st) {
-      if (st === 'open') { setStatus('Waiting for a parent…'); controller.publish(); }
+      if (st === 'open') { setStatus('Waiting for a parent…'); sentAuth = ''; controller.publish(); }
       else setStatus(st === 'connecting' ? 'Connecting…' : 'Reconnecting…', 'bad');
     },
     onMessage(m) {
@@ -175,6 +191,7 @@ function start() {
       else controller.handle(m);
     },
     onFatal(code, reason) {
+      if (code === 4005) return; // phones are told; the TV itself never gets this
       if (code === 4002) { setStatus('Another TV window took over', 'bad'); return; }
       // code taken, key rejected or 24 hours over: start again with a new code
       log('New code (' + reason + ')');
@@ -203,5 +220,7 @@ start();
 setInterval(() => {
   controller.tick();
   renderBadge(controller.snapshot());
-  if (Date.now() - (store.get('tv')?.createdAt || 0) > TTL_MS - MARGIN) start(); else renderRoom();
+  const cur = store.get('tv');
+  if (cur && cur.owned && Date.now() - connectedAt > 6 * 3600 * 1000) { start(); return; } // visit the room now and then so its 30 days keep rolling
+  if (Date.now() - (cur?.createdAt || 0) > ttlOf(cur) - MARGIN) start(); else renderRoom();
 }, 1000);
