@@ -1,4 +1,4 @@
-import { TTL_MS, OWNED_TTL_MS, randomCode, randomKey, formatCode, store, connect, timeLeft, clockText, spoken, brief } from '../shared/km.js';
+import { APP_V, TTL_MS, OWNED_TTL_MS, randomCode, randomKey, formatCode, store, connect, timeLeft, clockText, spoken, brief } from '../shared/km.js';
 import { celebrateSound, confetti } from './fx.js';
 import { createController } from './controller.js';
 
@@ -151,6 +151,8 @@ const controller = createController({
   save: (s) => store.set('tvstate', s),
   send: (m) => { render(m); if (conn) conn.send(m); sendAuth(); },
   boot: isBoot,
+  newCode: () => { const s = newSession(); setTimeout(start, 400); return s.code; }, // let the reply reach the phones first
+  reload: () => location.reload(),
   onEvent,
   isApp: () => !!window.KidsModeApp, // injected by the Android TV app, only into pages from our own site
   kiosk: (op) => window.KidsModeApp.postMessage(op),
@@ -209,3 +211,19 @@ setInterval(() => {
   if (cur && cur.owned && Date.now() - connectedAt > 6 * 3600 * 1000) { start(); return; } // visit the room now and then so its 30 days keep rolling
   if (Date.now() - (cur?.createdAt || 0) > ttlOf(cur) - MARGIN) start(); else renderRoom();
 }, 1000);
+
+// This page can stay open for weeks inside the Android app. Now and then look for a newer version and reload (not during the greeting).
+let lastReload = +sessionStorage.getItem('km_reloaded') || 0;
+async function checkVersion() {
+  try {
+    const r = await fetch(new URL('../version.json', location.href) + '?t=' + Date.now(), { cache: 'no-store' });
+    const v = (await r.json()).v;
+    if (v > APP_V && Date.now() - lastReload > 10 * 60 * 1000 && $('greet').classList.contains('hide')) {
+      lastReload = Date.now();
+      sessionStorage.setItem('km_reloaded', String(lastReload));
+      location.reload();
+    }
+  } catch { /* offline: try again later */ }
+}
+setTimeout(checkVersion, 20000);
+setInterval(checkVersion, 10 * 60 * 1000);

@@ -376,3 +376,24 @@ test('verify only checks the parental code and changes nothing', () => {
   assert.equal(e.replies.at(-1).ok, true);
   assert.ok(e.last().timer); // not unlocked, the timer still runs
 });
+
+test('new pair code: needs the parental code, the TV switches and tells the phones; reload asks the page to reload', () => {
+  let made = 0, reloaded = 0;
+  const e = mk();
+  e.c = createController({
+    now: () => e.t, loadSaved: () => e.saved, save: (s) => { e.saved = s; }, send: (m) => (m.t === 'reply' ? e.replies : e.sent).push(m),
+    newCode: () => { made++; return 'NEW234'; }, reload: () => { reloaded++; }, salt: () => 'salt',
+  });
+  e.c.handle({ t: 'newcode' }); // no parental code set yet: allowed
+  assert.deepEqual(e.replies.at(-1), { t: 'reply', cmd: 'newcode', ok: true, code: 'NEW234' });
+  e.c.handle({ t: 'pin', pin: '1234' });
+  e.c.handle({ t: 'newcode', pin: '0000' });
+  assert.equal(e.replies.at(-1).ok, false);
+  assert.equal(made, 1);
+  e.c.handle({ t: 'newcode', pin: '1234' });
+  assert.equal(e.replies.at(-1).code, 'NEW234');
+  assert.equal(made, 2);
+  assert.equal(e.last().v, 3);
+  e.c.handle({ t: 'reload' });
+  assert.equal(reloaded, 1);
+});

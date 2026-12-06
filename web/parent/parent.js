@@ -1,4 +1,4 @@
-import { normalizeCode, validCode, formatCode, store, connect, authCall, timeLeft, clockText, brief } from '../shared/km.js';
+import { APP_V, normalizeCode, validCode, formatCode, store, connect, authCall, timeLeft, clockText, brief } from '../shared/km.js';
 
 const $ = (id) => document.getElementById(id);
 const icons = () => { if (window.lucide) window.lucide.createIcons(); };
@@ -73,6 +73,9 @@ function render() {
   $('customStart').classList.toggle('hide', running || timesUp);
   $('customAdd').classList.toggle('hide', !(running || timesUp));
   $('timerOps').classList.toggle('hide', !running);
+  const stale = !!(online && st && (st.v || 0) < APP_V);
+  $('staleBanner').classList.toggle('hide', !stale);
+  if (stale && !staleSent) { staleSent = true; send({ t: 'reload' }); } // a new TV page reloads itself
   $('lockedRow').classList.toggle('hide', !timesUp);
   $('offHint').classList.toggle('hide', !(timesUp && s && s.offOk));
   $('allowOffBtn').classList.toggle('hide', !!(s && s.offOk));
@@ -115,15 +118,42 @@ function fillNames(names) {
   if ([...sel.options].some((o) => o.value === cur)) sel.value = cur;
 }
 // ---- unlock / parental code --------------------------------------------------------------------
-function openPin(mode) { // 'unlock' | 'create'
+function openPin(mode) { // 'unlock' | 'create' | 'newcode'
   $('pinModal').dataset.mode = mode;
-  $('pinTitle').textContent = mode === 'create' ? 'Create a parental code' : 'Enter the parental code';
-  $('pinHelp').textContent = mode === 'create' ? 'The TV has no code yet. Choose 4 digits. You will need them to unlock.' : 'Unlocking stops the timer, ignores the daily limit and turns Sticky off.';
+  $('pinTitle').textContent = mode === 'create' ? 'Create a parental code' : mode === 'newcode' ? 'Parental code for a new pair code' : 'Enter the parental code';
+  $('pinHelp').textContent = mode === 'create' ? 'The TV has no code yet. Choose 4 digits. You will need them to unlock.' : mode === 'newcode' ? 'The TV gets a new pair code and the old one stops working. Your phones follow by themselves.' : 'Unlocking stops the timer, ignores the daily limit and turns Sticky off.';
   $('pinInput').value = ''; $('pinErr').textContent = '';
   $('pinModal').classList.remove('hide');
   $('pinInput').focus();
 }
 function closePin() { $('pinModal').classList.add('hide'); pendingUnlock = null; }
+let pendingNew = null, staleSent = false;
+$('newPairBtn').onclick = () => {
+  $('newPairMsg').textContent = '';
+  if (st && st.pinSet === false) { if (confirm('Make a new pair code? The old code stops working.')) { pendingNew = {}; send({ t: 'newcode' }); } return; }
+  openPin('newcode');
+};
+// the TV changed its code: follow it. A logged-in phone also moves its account (every account of that TV moves with it).
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let following = null; // {code, until}: the TV is moving to this code, so "no TV yet" is expected for a moment
+async function followNewCode(code, pin) {
+  following = { code, until: Date.now() + 20000 };
+  if (!account) { view = 'main'; await sleep(1200); join(code, true); return; }
+  $('newPairMsg').textContent = 'Moving to the new code...';
+  let done = false, msg = '';
+  for (let i = 0; i < 12 && !done && !msg; i++) {
+    const r = pin ? await authCall('recode', { username: account.username, token: account.token, code, pin })
+      : await authCall('me', { username: account.username, token: account.token });
+    if (r.ok && r.code === code) done = true;
+    else if (r.status === 401 || ['bad_pin', 'wait', 'invalid_pin', 'too_many'].includes(r.error)) msg = authText(r);
+    else await sleep(1500); // the TV may still be moving to its new room
+  }
+  if (!done) { $('newPairMsg').textContent = msg || 'Could not move to the new code. Log in again.'; return; }
+  account = { ...account, code };
+  store.set('account', account);
+  authTried = false; view = 'main';
+  join(code, true, { user: account.username, token: account.token });
+}
 $('lockBtn').onclick = () => {
   if (st && st.unlocked) { send({ t: 'lock' }); return; }
   openPin(st && st.pinSet === false ? 'create' : 'unlock');
@@ -133,6 +163,7 @@ $('pinOk').onclick = () => {
   const code = $('pinInput').value;
   if (!/^\d{4}$/.test(code)) { $('pinErr').textContent = 'The code is 4 digits.'; return; }
   if ($('pinModal').dataset.mode === 'create') { pendingUnlock = code; send({ t: 'pin', pin: code }); }
+  else if ($('pinModal').dataset.mode === 'newcode') { pendingNew = { pin: code }; send({ t: 'newcode', pin: code }); }
   else send({ t: 'unlock', pin: code });
 };
 $('pinInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('pinOk').click(); });
@@ -141,6 +172,15 @@ function onReply(r) {
   if (r.cmd === 'unlock') {
     if (r.ok) closePin();
     else $('pinErr').textContent = r.err === 'wait' ? waitText(r) : r.err === 'nopin' ? 'No code is set yet.' : 'Wrong code.' + (r.left ? ' ' + r.left + ' tries left.' : '');
+  } else if (r.cmd === 'newcode') {
+    const mine = pendingNew; pendingNew = null;
+    if (!r.ok) {
+      const text = r.err === 'wait' ? waitText(r) : r.err === 'bad' ? 'Wrong code.' + (r.left ? ' ' + r.left + ' tries left.' : '') : 'Could not make a new code.';
+      if ($('pinModal').classList.contains('hide')) $('newPairMsg').textContent = text; else $('pinErr').textContent = text;
+      return;
+    }
+    closePin();
+    followNewCode(r.code, mine && mine.pin);
   } else if (r.cmd === 'verify') {
     if (r.ok) { gateOpen = false; $('gateModal').classList.add('hide'); touch(); }
     else $('gateErr').textContent = r.err === 'wait' ? waitText(r) : 'Wrong code.' + (r.left ? ' ' + r.left + ' tries left.' : '');
@@ -270,6 +310,7 @@ function join(code, firstTime, creds = credsFor(code)) {
       render();
     },
     onFatal(c, reason) {
+      if (reason === 'no_tv' && following && following.code === code && Date.now() < following.until) { setTimeout(() => { if (following && currentCode === code) join(code, firstTime, creds); }, 1200); return; }
       if (reason === 'login_required') {
         if (registering) return; // we are signing up right now; the new login joins in a moment
         if (account && account.code === code && !authTried) { authTried = true; join(code, false); return; }

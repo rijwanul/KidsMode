@@ -29,7 +29,7 @@ const cleanName = (v) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, NA
 // onEvent(ev) local TV events (extended, reward, general), dayKey() text that changes at local midnight, salt() random text
 export function createController({
   now = Date.now, loadSaved = () => null, save = () => {}, send = () => {}, boot = false, isApp = () => false, kiosk = () => {}, onEvent = () => {},
-  dayKey = () => { const d = new Date(now()); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); },
+  newCode = () => null, reload = () => {}, dayKey = () => { const d = new Date(now()); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); },
   salt = () => Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2),
 }) {
   const saved = loadSaved() || {};
@@ -82,6 +82,7 @@ export function createController({
     const rem = remainingMs();
     return {
       t: 'state',
+      v: 3,
       screen: screen(),
       defaultSec: settings.defaultSec,
       dailySec: settings.dailySec,
@@ -184,6 +185,17 @@ export function createController({
       unlocked = false;
       settings.sticky = true;
     },
+    // a phone asks for a new pairing code (needs the parental code, if one is set); the TV page switches rooms
+    newcode(m) {
+      if (settings.pin) {
+        const r = checkPin(m.pin);
+        if (!r.ok) return reply('newcode', false, r);
+      }
+      const code = newCode();
+      if (!code) return reply('newcode', false, { err: 'failed' });
+      reply('newcode', true, { code });
+    },
+    reload() { reload(); },
     // a parent says the kids may switch the TV off now: the next power-on is a fresh start with the default timer
     allowoff(m) {
       if (timesUp && !unlocked) offOk = m.on !== false;
