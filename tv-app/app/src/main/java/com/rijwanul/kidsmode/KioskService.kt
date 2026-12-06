@@ -15,8 +15,7 @@ import android.os.Looper
 import android.os.PowerManager
 
 /**
- * Watchdog: every few seconds, if the screen is on and KidsMode is not the app in front (and a parent has not paused
- * kiosk), bring it back. Android 10+ only lets a background app do that if it may "display over other apps"
+ * Watchdog: every few seconds, if the screen is on and KidsMode is not the app in front (and Sticky is on and no break or timer window is running), bring it back. Android 10+ only lets a background app do that if it may "display over other apps"
  * (or is the default Home app), so the launch is best effort.
  */
 class KioskService : Service() {
@@ -43,7 +42,7 @@ class KioskService : Service() {
     }
 
     private fun check() {
-        if (Kiosk.isPaused(this)) return
+        if (!Kiosk.isSticky(this) || Kiosk.isPaused(this)) return
         val power = getSystemService(Context.POWER_SERVICE) as PowerManager
         if (!power.isInteractive) return // TV in standby: leave it alone
         if (inFront()) return

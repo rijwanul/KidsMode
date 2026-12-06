@@ -1,12 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createController, MAX_MIN } from '../web/tv/controller.js';
+import { createController, MAX_SEC } from '../web/tv/controller.js';
 
 const ID = 'dQw4w9WgXcQ';
-function make(saved = null, t0 = 1_000_000) {
-  const env = { t: t0, sent: [], saved, calls: [] };
+function make(saved = null, t0 = 1_000_000, { app = false, mode = 'youtube' } = {}) {
+  const env = { t: t0, sent: [], saved: saved || { settings: { mode } }, calls: [], kcalls: [] };
   const player = { load: (id) => env.calls.push('load:' + id), stop: () => env.calls.push('stop'), pause: () => env.calls.push('pause'), resume: () => env.calls.push('resume') };
-  env.c = createController({ now: () => env.t, loadSaved: () => env.saved, save: (s) => { env.saved = s; }, send: (m) => env.sent.push(m), player });
+  env.c = createController({ now: () => env.t, loadSaved: () => env.saved, save: (s) => { env.saved = s; }, send: (m) => env.sent.push(m), player, isApp: () => app, kiosk: (op) => env.kcalls.push(op) });
   env.last = () => env.sent.at(-1);
   return env;
 }
@@ -62,7 +62,7 @@ test('timer: start, extend, cancel', () => {
   e.c.handle({ t: 'timer', op: 'start', min: 'abc' });
   assert.equal(e.last().timer, null);
   e.c.handle({ t: 'timer', op: 'start', min: 99999 });
-  assert.equal(e.last().timer.leftMs, MAX_MIN * 60000);
+  assert.equal(e.last().timer.leftMs, MAX_SEC * 1000);
 });
 
 test("time's up: stops the video, locks play, only the parent can clear it", () => {
@@ -114,7 +114,7 @@ test('a restart does not reset the timer, and time that ran out while off still 
   const tooLate = make(JSON.parse(JSON.stringify(saved)), e.t + 31 * 60000);
   tooLate.c.publish();
   assert.equal(tooLate.last().screen, 'timesup');
-  const unlocked = make({ timer: null, timesUp: true });
+  const unlocked = make({ timer: null, timesUp: true, settings: { mode: 'youtube' } });
   unlocked.c.publish();
   assert.equal(unlocked.last().screen, 'timesup'); // power-cycling the TV does not clear it
 });
@@ -127,22 +127,126 @@ test('a phone can ask for fresh state', () => {
   assert.equal(e.last().timer.leftMs, 9 * 60000);
 });
 
-test('kiosk commands reach the Android app only, and only the two known ones', () => {
-  const asked = [];
-  const mk = (isApp) => {
-    const sent = [];
-    const c = createController({ now: () => 1, send: (m) => sent.push(m), player: { load() {}, stop() {}, pause() {}, resume() {} }, isApp: () => isApp, kiosk: (op) => asked.push(op) });
-    return { c, sent };
-  };
-  const inApp = mk(true);
-  inApp.c.handle({ t: 'kiosk', op: 'exit' });
-  inApp.c.handle({ t: 'kiosk', op: 'resume' });
+test('seconds work: a 30 second timer, and old minute messages still do', () => {
+  const e = make();
+  e.c.handle({ t: 'timer', op: 'start', sec: 30 });
+  assert.equal(e.last().timer.leftMs, 30000);
+  e.t += 12000;
+  e.c.handle({ t: 'timer', op: 'extend', sec: 10 });
+  assert.equal(e.last().timer.leftMs, 28000);
+  e.t += 28000; e.c.tick();
+  assert.equal(e.last().screen, 'timesup');
+  e.c.handle({ t: 'timer', op: 'dismiss' });
+  e.c.handle({ t: 'timer', op: 'start', min: 2 });
+  assert.equal(e.last().timer.leftMs, 120000);
+});
+
+test('first run: nothing works until a mode is chosen, from the TV or a phone', () => {
+  const e = make({});
+  e.c.publish();
+  assert.equal(e.last().screen, 'setup');
+  e.c.handle({ t: 'timer', op: 'start', sec: 60 });
+  e.c.handle({ t: 'play', id: ID });
+  e.c.handle({ t: 'break', sec: 60 });
+  assert.equal(e.last().timer, null);
+  assert.equal(e.last().screen, 'setup');
+  e.c.handle({ t: 'config', mode: 'nonsense' });
+  assert.equal(e.last().screen, 'setup');
+  e.c.handle({ t: 'config', mode: 'youtube', defaultSec: 1800 });
+  assert.equal(e.last().screen, 'home');
+  assert.equal(e.last().mode, 'youtube');
+  assert.equal(e.last().defaultSec, 1800);
+  assert.equal(e.last().sticky, true); // on by default
+  const again = make(e.saved); // a restart keeps the choice
+  again.c.publish();
+  assert.equal(again.last().mode, 'youtube');
+});
+
+test('timer-only mode: no videos, and the app steps aside while the timer runs', () => {
+  const e = make(null, 1_000_000, { app: true, mode: 'timer' });
+  e.c.handle({ t: 'play', id: ID });
+  assert.equal(e.last().error.code, 'timermode');
+  assert.deepEqual(e.calls, []);
+  e.c.handle({ t: 'timer', op: 'start', sec: 600 });
+  assert.equal(e.kcalls.at(-1), 'pause:600');
+  e.t += 100000;
+  e.c.handle({ t: 'timer', op: 'extend', sec: 60 });
+  assert.equal(e.kcalls.at(-1), 'pause:560');
+  e.t += 560000; e.c.tick();
+  assert.equal(e.last().screen, 'timesup');
+  assert.equal(e.kcalls.at(-1), 'resume'); // the kiosk comes back with the time's up screen
+  e.c.handle({ t: 'timer', op: 'dismiss' });
+  e.c.handle({ t: 'timer', op: 'start', sec: 60 });
+  e.c.handle({ t: 'timer', op: 'cancel' });
+  assert.equal(e.kcalls.at(-1), 'resume');
+});
+
+test('youtube mode: the timer does not make the app step aside', () => {
+  const e = make(null, 1_000_000, { app: true });
+  e.c.handle({ t: 'timer', op: 'start', sec: 600 });
+  assert.ok(!e.kcalls.some((k) => k.startsWith('pause:')));
+});
+
+test('take a break: steps aside, pauses the video, ends by itself or on request', () => {
+  const e = make(null, 1_000_000, { app: true });
+  e.c.handle({ t: 'play', id: ID });
+  e.c.handle({ t: 'break', sec: 900 });
+  assert.equal(e.kcalls.at(-1), 'pause:900');
+  assert.ok(e.calls.includes('pause'));
+  assert.equal(e.last().paused, true);
+  assert.equal(e.last().brk.leftMs, 900000);
+  e.t += 900000; e.c.tick();
+  assert.equal(e.last().brk, null);
+  assert.equal(e.kcalls.at(-1), 'resume');
+  e.c.handle({ t: 'break', sec: 600 });
+  e.c.handle({ t: 'break', op: 'end' });
+  assert.equal(e.last().brk, null);
+  assert.equal(e.kcalls.at(-1), 'resume');
+  e.c.handle({ t: 'break', sec: 0 }); e.c.handle({ t: 'break', sec: 'x' });
+  assert.equal(e.last().brk, null);
+});
+
+test('sticky: on by default, saved, tells the app, and a break does nothing when it is off', () => {
+  const e = make(null, 1_000_000, { app: true });
+  e.c.publish();
+  assert.equal(e.kcalls[0], 'sticky:on');
+  e.c.handle({ t: 'play', id: ID });
+  e.c.handle({ t: 'config', sticky: false });
+  assert.equal(e.last().sticky, false);
+  assert.equal(e.kcalls.at(-1), 'sticky:off');
+  assert.equal(e.last().paused, true); // the video must not play on behind other apps
+  e.c.handle({ t: 'break', sec: 300 });
+  assert.ok(!e.kcalls.some((k) => k.startsWith('pause:')));
+  const again = make(e.saved, 1_000_000, { app: true });
+  again.c.publish();
+  assert.equal(again.last().sticky, false);
+  again.c.handle({ t: 'config', sticky: true });
+  assert.equal(again.kcalls.at(-1), 'sticky:on');
+});
+
+test('default timer starts after a power-off, but never replaces a running timer or time\'s up', () => {
+  const e = make({ settings: { mode: 'youtube', defaultSec: 1800 } });
+  assert.equal(e.c.bootStart(), true);
+  assert.equal(e.last().timer.leftMs, 1800000);
+  const running = make({ settings: { mode: 'youtube', defaultSec: 1800 }, timer: { endsAt: 1_000_000 + 600000, totalMs: 3600000 } });
+  assert.equal(running.c.bootStart(), false);
+  running.c.publish();
+  assert.equal(running.last().timer.leftMs, 600000); // the phone's timer continues as is
+  const locked = make({ settings: { mode: 'youtube', defaultSec: 1800 }, timesUp: true });
+  assert.equal(locked.c.bootStart(), false);
+  assert.equal(make({ settings: { mode: 'youtube' } }).c.bootStart(), false); // no default set
+  assert.equal(make({}).c.bootStart(), false); // still in first-run setup
+});
+
+test('kiosk release reaches the Android app only', () => {
+  const inApp = make(null, 1, { app: true });
   inApp.c.handle({ t: 'kiosk', op: 'release' });
+  inApp.c.handle({ t: 'kiosk', op: 'exit' });
   inApp.c.handle({ t: 'kiosk', op: 'format-the-tv' });
-  assert.deepEqual(asked, ['exit', 'resume', 'release']);
-  assert.equal(inApp.sent.at(-1).app, true);
-  const inBrowser = mk(false);
-  inBrowser.c.handle({ t: 'kiosk', op: 'exit' });
-  assert.deepEqual(asked, ['exit', 'resume', 'release']);
-  assert.equal(inBrowser.sent.at(-1).app, false);
+  assert.equal(inApp.kcalls.filter((k) => k === 'release').length, 1);
+  assert.equal(inApp.last().app, true);
+  const inBrowser = make(null, 1, { app: false });
+  inBrowser.c.handle({ t: 'kiosk', op: 'release' });
+  assert.deepEqual(inBrowser.kcalls, []);
+  assert.equal(inBrowser.last().app, false);
 });

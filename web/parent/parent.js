@@ -1,4 +1,4 @@
-import { normalizeCode, validCode, formatCode, store, connect, timeLeft } from '../shared/km.js';
+import { normalizeCode, validCode, formatCode, store, connect, timeLeft, clockText } from '../shared/km.js';
 import { parseVideoId, describeError, checkEmbeddable } from '../shared/yt.js';
 
 const $ = (id) => document.getElementById(id);
@@ -19,11 +19,8 @@ const send = (m) => conn && conn.send(m);
 
 // ---- drawing -------------------------------------------------------------------------------
 function leftMs() { return st && st.timer ? Math.max(0, st.timer.leftMs - (performance.now() - st.rx)) : 0; }
-function clock(ms) {
-  const s = Math.ceil(ms / 1000);
-  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = s % 60;
-  return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(r).padStart(2, '0');
-}
+const clock = clockText;
+function breakLeftMs() { return st && st.brk ? Math.max(0, st.brk.leftMs - (performance.now() - st.rx)) : 0; }
 const icons = () => { if (window.lucide) window.lucide.createIcons(); };
 let pauseShown = null;
 function setPause(paused) {
@@ -39,7 +36,7 @@ function render() {
   $('tvPill').className = 'pill ' + (online ? 'ok' : 'bad');
   $('parentsPill').textContent = room.parents + (room.parents === 1 ? ' parent' : ' parents');
   if (room.expiresAt) $('meta').textContent = 'Paired for another ' + timeLeft(room.expiresAt - Date.now());
-  for (const b of document.querySelectorAll('#paired button:not(#forgetBtn)')) b.disabled = !online;
+  for (const b of document.querySelectorAll('#paired button:not(#forgetBtn), #paired select, #paired #stickyBox')) b.disabled = !online;
 
   const s = online ? st : null;
   const timesUp = s && s.screen === 'timesup';
@@ -47,8 +44,23 @@ function render() {
   $('now').textContent = !s ? (online ? 'Waiting for the TV…' : 'TV not connected') : s.video ? (s.paused ? 'Paused: ' : 'Playing: ') + (s.video.title || 'Video ' + s.video.id) : 'Nothing playing';
   $('clock').textContent = !s ? '-' : timesUp ? "Time's up" : running ? clock(leftMs()) : 'No timer';
   $('running').classList.toggle('hide', !running);
-  $('appCard').classList.toggle('hide', !(s && s.app));
   setPause(s && s.paused);
+
+  const setupNow = !!(s && s.screen === 'setup');
+  $('settingsTitle').textContent = setupNow ? 'Set up this TV' : 'TV settings';
+  $('setupHint').classList.toggle('hide', !setupNow);
+  for (const b of document.querySelectorAll('#modeSeg button')) b.classList.toggle('sel', !!s && b.dataset.mode === s.mode);
+  if (s && document.activeElement !== $('defSelect')) $('defSelect').value = String(s.defaultSec || 0);
+  $('stickyRow').classList.toggle('hide', !(s && s.app));
+  if (s && document.activeElement !== $('stickyBox')) $('stickyBox').checked = s.sticky !== false;
+  $('videoCard').classList.toggle('hide', !!s && (setupNow || s.mode !== 'youtube'));
+  $('timerCard').classList.toggle('hide', setupNow);
+  $('timerHint').classList.toggle('hide', !(s && s.mode === 'timer'));
+  $('breakCard').classList.toggle('hide', !(s && s.app && s.sticky !== false && !setupNow));
+  const onBreak = !!(s && s.brk);
+  $('breakLeft').classList.toggle('hide', !onBreak);
+  $('endBreakBtn').classList.toggle('hide', !onBreak);
+  if (onBreak) $('breakLeft').textContent = 'On break: ' + clock(breakLeftMs());
 
   const banner = $('banner');
   const key = timesUp ? 'timesup' : s && s.error ? 'err:' + s.error.code + ':' + s.error.id : '';
@@ -62,7 +74,7 @@ function render() {
     b.append("Time's up on the TV.");
     const row = document.createElement('div');
     row.className = 'row';
-    row.innerHTML = "<button id='dismissBtn'>Dismiss</button><button class='ghost' data-extend='15'>+15 min</button>";
+    row.innerHTML = "<button id='dismissBtn'>Dismiss</button><button class='ghost' data-extend='900'>+15 min</button>";
     banner.append(b, row);
     icons();
   } else if (s && s.error) {
@@ -95,23 +107,31 @@ async function playVideo() {
   send({ t: 'play', id, title: info.title || '' });
   $('urlInput').value = '';
 }
-function startTimer(min) { send({ t: 'timer', op: 'start', min }); }
+function startTimer(sec) { send({ t: 'timer', op: 'start', sec }); }
+const secsFrom = (minId, secId) => (parseInt($(minId).value, 10) || 0) * 60 + (parseInt($(secId).value, 10) || 0);
 
 $('playBtn').onclick = playVideo;
 $('urlInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') playVideo(); });
 $('pauseBtn').onclick = () => send({ t: st && st.paused ? 'resume' : 'pause' });
 $('stopBtn').onclick = () => send({ t: 'stop' });
-$('startBtn').onclick = () => { const m = parseInt($('minInput').value, 10); if (m >= 1) { startTimer(m); $('minInput').value = ''; } };
+$('startBtn').onclick = () => { const t = secsFrom('minInput', 'secInput'); if (t >= 1) { startTimer(t); $('minInput').value = ''; $('secInput').value = ''; } };
+$('breakBtn').onclick = () => { const t = secsFrom('bMinInput', 'bSecInput'); if (t >= 1) { send({ t: 'break', sec: t }); $('bMinInput').value = ''; $('bSecInput').value = ''; } };
+$('endBreakBtn').onclick = () => send({ t: 'break', op: 'end' });
+$('defSelect').onchange = () => send({ t: 'config', defaultSec: +$('defSelect').value });
+$('stickyBox').onchange = () => {
+  if (!$('stickyBox').checked && !confirm('Turn Sticky off? The TV will no longer be locked to KidsMode, and the app can be closed.')) { $('stickyBox').checked = true; return; }
+  send({ t: 'config', sticky: $('stickyBox').checked });
+};
 $('cancelBtn').onclick = () => send({ t: 'timer', op: 'cancel' });
-$('exitKioskBtn').onclick = () => { if (confirm('Leave kiosk mode on the TV for 10 minutes?')) send({ t: 'kiosk', op: 'exit' }); };
 $('releaseLink').onclick = (e) => { e.preventDefault(); if (confirm('Remove the strict lock? The TV app will no longer be locked in.')) send({ t: 'kiosk', op: 'release' }); };
-$('resumeKioskBtn').onclick = () => send({ t: 'kiosk', op: 'resume' });
 $('stopNowBtn').onclick = () => { if (confirm('End screen time on the TV now?')) send({ t: 'timer', op: 'stopnow' }); };
 $('paired').addEventListener('click', (e) => {
   const b = e.target.closest('button');
   if (!b) return;
   if (b.dataset.start) startTimer(+b.dataset.start);
-  else if (b.dataset.extend) send({ t: 'timer', op: 'extend', min: +b.dataset.extend });
+  else if (b.dataset.extend) send({ t: 'timer', op: 'extend', sec: +b.dataset.extend });
+  else if (b.dataset.break) send({ t: 'break', sec: +b.dataset.break });
+  else if (b.dataset.mode) send({ t: 'config', mode: b.dataset.mode });
   else if (b.id === 'dismissBtn') send({ t: 'timer', op: 'dismiss' });
 });
 
