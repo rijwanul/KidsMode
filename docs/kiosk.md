@@ -9,7 +9,11 @@
 - **A watchdog service** checks every 3 seconds. If the screen is on and KidsMode is not in front, it brings it back.
 - **It starts when the TV boots.**
 - The timer and "time's up" lock are saved on the TV, so closing the app or power-cycling the TV does not reset them.
-- A parent can leave kiosk from the phone ("Leave kiosk for 10 min"): the app opens the TV's Settings and the watchdog stays quiet for 10 minutes. This button exists only for pages shown inside the app, and only for the KidsMode site, never for other sites such as YouTube.
+- **Sticky** (on by default, a switch on the phone): on = everything above. Off = no watchdog, no strict lock, the Home button goes to the TV's normal Home screen, and the app can be closed or uninstalled. The setting is saved on the TV.
+- **Take a break** (phone): 5, 10, 15 or 30 minutes, or any minutes and seconds. The app steps aside and opens the TV's normal Home screen, so the kids can use other apps; a playing video is paused. When the break ends, KidsMode comes back by itself.
+- **Two modes**, chosen on the TV with the remote or on the phone (first-run setup): *YouTube* (the full player, timer inside the kiosk) and *Timer only* (while the timer runs the app steps aside like a break, and when it ends KidsMode returns with the "Time's up" screen).
+- **Default timer**: after the TV has been fully powered off (not just standby), the default timer starts by itself. A timer already running, or a "Time's up" lock, is left alone.
+- These buttons exist only for pages shown inside the app, and only for the KidsMode site, never for other sites such as YouTube.
 
 ## Set it up (no computer needed)
 
@@ -38,12 +42,14 @@ adb shell dpm set-device-owner com.rijwanul.kidsmode/.KidsAdminReceiver
 
 Open KidsMode again and it locks itself in. Notes:
 
-- "Leave kiosk for 10 min" on the phone unlocks it for a while (and opens Settings); the lock comes back afterwards.
-- A device-owner app cannot be uninstalled until it gives the role back. Use **Remove strict lock** on the phone's parent page first (under TV app), then uninstall normally.
+- A break, a timer in Timer-only mode, or Sticky off lifts it for a while; the lock comes back afterwards (or when Sticky is switched on).
+- A device-owner app cannot be uninstalled until it gives the role back. Use **Remove strict lock** on the phone's parent page first (under TV settings), then uninstall normally.
 - If you never run that command, nothing changes: the app just uses the normal kiosk behavior above.
 
 ## Known limits
 
+- While a break or a Timer-only timer runs, the page keeps running in the background so the phone can still reach it. This is built to work, but it has not been tried on a real TV yet.
+- The default timer after a full power-off needs Android 7 or newer (it uses the TV's start counter).
 - The TV's own power button and standby cannot be blocked.
 - A very determined child with a remote can still try other routes (for example the TV's input or settings buttons on some models). Strict mode above closes most of these routes, but it needs the one-time `adb` step.
 - Whether the watchdog may bring the app back depends on the Android version and the overlay permission above.

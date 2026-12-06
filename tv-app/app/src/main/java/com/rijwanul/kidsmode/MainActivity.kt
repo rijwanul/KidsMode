@@ -6,7 +6,6 @@ import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.provider.Settings
 import android.view.KeyEvent
 import android.view.View
 import android.view.WindowManager
@@ -27,6 +26,11 @@ class MainActivity : Activity() {
     private lateinit var web: WebView
     private val tvUrl = BuildConfig.TV_URL
     private val origin: String = Uri.parse(tvUrl).let { "${it.scheme}://${it.host}" }
+    // the page learns how many times the TV has started, to apply the default timer after a full power-off
+    private val pageUrl: String by lazy {
+        val n = Kiosk.bootCount(this)
+        if (n == null) tvUrl else Uri.parse(tvUrl).buildUpon().appendQueryParameter("boot", n.toString()).build().toString()
+    }
 
     override fun onCreate(saved: Bundle?) {
         super.onCreate(saved)
@@ -53,7 +57,7 @@ class MainActivity : Activity() {
             }
         }
         installBridge()
-        web.loadUrl(tvUrl)
+        web.loadUrl(pageUrl)
         setContentView(web)
         web.requestFocus()
         hideBars()
@@ -64,17 +68,20 @@ class MainActivity : Activity() {
     private fun installBridge() {
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) return
         WebViewCompat.addWebMessageListener(web, "KidsModeApp", setOf(origin)) { _, message: WebMessageCompat, _, _, _ ->
-            when (message.data) {
-                "exit" -> leaveKiosk()
-                "resume" -> Kiosk.resume(this)
-                "release" -> runOnUiThread { stopLock(); Kiosk.releaseDeviceOwner(this) }
+            val d = message.data ?: return@addWebMessageListener
+            when {
+                d == "resume" -> Kiosk.resume(this)
+                d == "release" -> runOnUiThread { stopLock(); Kiosk.releaseDeviceOwner(this) }
+                d == "sticky:on" -> runOnUiThread { Kiosk.setSticky(this, true); Kiosk.startWatchdog(this); lockIfStrict() }
+                d == "sticky:off" -> runOnUiThread { Kiosk.setSticky(this, false); stopLock() }
+                d.startsWith("pause:") -> d.removePrefix("pause:").toLongOrNull()?.let { stepAside(it) }
             }
         }
     }
 
     // strict mode only: lock the TV to this app while kiosk is on
     private fun lockIfStrict() {
-        if (!Kiosk.isDeviceOwner(this) || Kiosk.isPaused(this)) return
+        if (!Kiosk.isDeviceOwner(this) || !Kiosk.isSticky(this) || Kiosk.isPaused(this)) return
         try {
             Kiosk.allowLockTask(this)
             startLockTask()
@@ -87,15 +94,21 @@ class MainActivity : Activity() {
         try { stopLockTask() } catch (_: Exception) { /* not locked */ }
     }
 
-    private fun leaveKiosk() {
+    // a break, or a timer running in Timer-only mode: let go of the TV and show its normal Home screen
+    private fun stepAside(seconds: Long) {
+        if (seconds < 1 || seconds > Kiosk.MAX_PAUSE_SECONDS) return
         runOnUiThread {
-            Kiosk.pauseFor(this)
+            Kiosk.pauseForSeconds(this, seconds)
             stopLock()
-            try {
-                startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            } catch (_: Exception) {
-                // no Settings app on this TV: the pause still lets a parent use another app
-            }
+            openOtherHome()
+        }
+    }
+
+    private fun openOtherHome() {
+        try {
+            Kiosk.otherHome(this)?.let { startActivity(it) }
+        } catch (_: Exception) {
+            // no other launcher: the kids stay on the KidsMode page until the window ends
         }
     }
 
@@ -103,7 +116,7 @@ class MainActivity : Activity() {
         val html = "<html><body style='background:#0f1b3d;color:#fff;font-family:sans-serif;display:flex;" +
             "align-items:center;justify-content:center;height:100vh;margin:0;text-align:center'>" +
             "<div><h1>No internet connection</h1><p>KidsMode will try again in a moment.</p></div>" +
-            "<script>setTimeout(function(){location.href='$tvUrl'},8000)</script></body></html>"
+            "<script>setTimeout(function(){location.href='$pageUrl'},8000)</script></body></html>"
         view.loadDataWithBaseURL(null, html, "text/html", "utf-8", null)
     }
 
@@ -128,6 +141,7 @@ class MainActivity : Activity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        setIntent(intent)
         hideBars()
     }
 
@@ -137,12 +151,18 @@ class MainActivity : Activity() {
         web.resumeTimers()
         hideBars()
         if (Build.VERSION.SDK_INT >= 27) setShowWhenLocked(true)
+        // The Home button lands here because KidsMode is the Home app. During a break, or with Sticky off, send the kids on
+        // to the TV's real Home screen.
+        val homePress = intent?.hasCategory(Intent.CATEGORY_HOME) == true
+        setIntent(Intent(Intent.ACTION_MAIN))
+        if (Kiosk.isPaused(this) || (!Kiosk.isSticky(this) && homePress)) { openOtherHome(); return }
         lockIfStrict()
     }
 
-    // the video stops when the app leaves the screen; the timer is computed from the clock, so it is not fooled
+    // While the app steps aside (a break, a timer window, or Sticky off) the page keeps running, so the phone can still
+    // reach it (extend, end the break, turn Sticky back on). The page itself pauses any video first.
     override fun onPause() {
-        web.onPause()
+        if (Kiosk.isSticky(this) && !Kiosk.isPaused(this)) web.onPause()
         super.onPause()
     }
 

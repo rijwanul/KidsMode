@@ -1,4 +1,4 @@
-import { TTL_MS, randomCode, randomKey, formatCode, store, connect, timeLeft } from '../shared/km.js';
+import { TTL_MS, randomCode, randomKey, formatCode, store, connect, timeLeft, clockText } from '../shared/km.js';
 import { createController } from './controller.js';
 import { createPlayer } from './player.js';
 
@@ -7,7 +7,16 @@ const MARGIN = 5 * 60 * 1000; // pick a new code a little before the server's 24
 let conn = null, room = { tv: false, parents: 0, expiresAt: null };
 
 $('site').textContent = location.host + location.pathname.replace(/tv\/?$/, '');
-document.addEventListener('keydown', (e) => e.preventDefault(), true); // the remote cannot skip anything
+// the remote cannot skip anything; only the first-run setup screen may use the arrow keys and OK
+document.addEventListener('keydown', (e) => {
+  e.preventDefault();
+  if ($('setup').classList.contains('hide')) return;
+  const btns = [...document.querySelectorAll('#setup button:not(:disabled)')];
+  const i = btns.indexOf(document.activeElement);
+  if (e.key === 'ArrowRight' || e.key === 'ArrowDown') (btns[i + 1] || btns[0]).focus();
+  else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') (btns[i - 1] || btns[btns.length - 1]).focus();
+  else if ((e.key === 'Enter' || e.keyCode === 23) && i >= 0) btns[i].click();
+}, true);
 
 // ---- pairing -------------------------------------------------------------------------------
 function newSession() {
@@ -44,7 +53,21 @@ function renderRoom() {
 }
 
 // ---- screens -------------------------------------------------------------------------------
+let selMode = null, selDef = 0;
+function paintSetup() {
+  for (const b of document.querySelectorAll('#modeRow button')) b.classList.toggle('sel', b.dataset.mode === selMode);
+  for (const b of document.querySelectorAll('#defRow button')) b.classList.toggle('sel', +b.dataset.def === selDef);
+  $('setupDone').disabled = !selMode;
+}
+$('modeRow').onclick = (e) => { const b = e.target.closest('button'); if (b) { selMode = b.dataset.mode; paintSetup(); } };
+$('defRow').onclick = (e) => { const b = e.target.closest('button'); if (b) { selDef = +b.dataset.def; paintSetup(); } };
+$('setupDone').onclick = () => { if (selMode) controller.handle({ t: 'config', mode: selMode, defaultSec: selDef }); };
+
 function render(s) {
+  const wasSetup = !$('setup').classList.contains('hide');
+  $('setup').classList.toggle('hide', s.screen !== 'setup');
+  if (s.screen === 'setup' && !wasSetup) { paintSetup(); icons(); const f = document.querySelector('#modeRow button'); if (f) f.focus(); }
+  $('modeNote').textContent = s.mode === 'timer' ? 'Timer mode: a parent sets the time on the phone.' : '';
   $('home').classList.toggle('hide', s.screen !== 'home');
   $('stage').classList.toggle('hide', s.screen !== 'playing');
   $('timesup').classList.toggle('hide', s.screen !== 'timesup');
@@ -52,10 +75,13 @@ function render(s) {
 }
 const icons = () => { if (window.lucide) window.lucide.createIcons(); };
 function renderBadge(s) {
+  const ht = $('homeTimer');
+  if (s.screen === 'home' && s.timer) { ht.textContent = 'Time left: ' + clockText(s.timer.leftMs); ht.classList.remove('hide'); }
+  else ht.classList.add('hide');
   const b = $('badge');
   if (s.screen !== 'playing' || !s.timer) { b.classList.add('hide'); return; }
   b.innerHTML = '<i data-lucide="timer"></i> ';
-  b.append(timeLeft(s.timer.leftMs) + ' left');
+  b.append(clockText(s.timer.leftMs) + ' left');
   icons();
   b.classList.remove('hide');
 }
@@ -98,6 +124,16 @@ function start() {
   });
 }
 
+// The Android app adds ?boot=<count> (how many times the TV has started). A new count means a full power-off
+// since the last time, so the default timer begins by itself (unless a timer is already running).
+const urlParams = new URLSearchParams(location.search);
+const bootParam = urlParams.get('boot');
+if (bootParam !== null) {
+  urlParams.delete('boot'); // other parameters stay
+  history.replaceState(null, '', location.pathname + (urlParams.toString() ? '?' + urlParams : ''));
+  if (store.get('lastBoot') !== bootParam) { store.set('lastBoot', bootParam); controller.bootStart(); }
+}
+document.addEventListener('visibilitychange', () => controller.tick());
 render(controller.snapshot()); // after a restart: show time's up again if it is still on
 start();
 setInterval(() => {

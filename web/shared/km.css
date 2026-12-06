@@ -51,3 +51,14 @@ section.stack p { text-align: left; }
 .small { font-size: .85rem; } .small a { color: var(--mute); }
 body.tv .code { font-size: min(9vw, 16vh, 7rem); }
 svg.lucide { width: 1.1em; height: 1.1em; vertical-align: -0.17em; flex: none; }
+
+h2.mid { text-align: center; margin: 18px 0 4px; }
+button.sel { background: var(--ok); color: #0b1a10; }
+body.tv button { font-size: 1.5rem; padding: 16px 26px; }
+button:focus, button:focus-visible { outline: 4px solid #fff; outline-offset: 3px; }
+.card label.opt { display: flex; align-items: center; gap: 10px; color: var(--ink); margin-top: 12px; text-align: left; }
+.card select { font: inherit; border-radius: 14px; border: 0; padding: 12px 14px; background: #0b1430; color: var(--ink); width: 100%; margin-top: 8px; }
+.card input.sec { width: 5.5em; text-align: center; font-size: 1rem; letter-spacing: 0; }
+.row.seg button { flex: 1; }
+.card input.sec { text-transform: none; }
+.card input[type=checkbox] { width: 1.4em; height: 1.4em; padding: 0; flex: none; accent-color: var(--accent); }

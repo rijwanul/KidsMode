@@ -2,6 +2,23 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>KidsMode TV</title><link rel="icon" href="../icon.svg"><link rel="stylesheet" href="../shared/km.css"><script src="https://unpkg.com/lucide@1.88.0/dist/umd/lucide.min.js"></script></head>
 <body class="tv">
+<main id="setup" class="hide">
+  <img class="logo" src="../icon.svg" alt="">
+  <h1>Welcome to KidsMode</h1>
+  <p>Choose how this TV works. You can also choose on your phone later.</p>
+  <h2 class="mid">Mode</h2>
+  <div class="row" id="modeRow">
+    <button data-mode="timer"><i data-lucide="timer"></i> Timer only</button>
+    <button data-mode="youtube"><i data-lucide="play"></i> YouTube</button>
+  </div>
+  <h2 class="mid">Default timer when the TV starts</h2>
+  <div class="row" id="defRow">
+    <button data-def="0">None</button><button data-def="900">15 min</button><button data-def="1800">30 min</button>
+    <button data-def="2700">45 min</button><button data-def="3600">60 min</button>
+  </div>
+  <div class="row"><button id="setupDone" disabled><i data-lucide="check"></i> Finish</button></div>
+  <p class="small">Use the arrow keys and OK on the remote.</p>
+</main>
 <main id="home">
   <img class="logo" src="../icon.svg" alt="">
   <h1>KidsMode</h1>
@@ -11,6 +28,8 @@
     <div id="qr" class="qr" aria-label="QR code to open the parent page"></div>
   </div>
   <p><span id="status" class="pill">Connecting…</span></p>
+  <p id="modeNote"></p>
+  <p id="homeTimer" class="hide"></p>
   <p id="meta"></p>
   <ul id="log"></ul>
 </main>

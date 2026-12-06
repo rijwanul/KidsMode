@@ -8,6 +8,7 @@ import android.content.Intent
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         Kiosk.startWatchdog(context)
+        if (!Kiosk.isSticky(context)) return // a parent turned Sticky off: the TV starts normally
         try {
             context.startActivity(Kiosk.launchIntent(context))
         } catch (_: Exception) {

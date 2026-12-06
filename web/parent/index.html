@@ -21,7 +21,28 @@
 
     <div id="banner" class="card banner hide" role="alert"></div>
 
-    <div class="card">
+    <div id="settingsCard" class="card">
+      <h2><i data-lucide="settings"></i> <span id="settingsTitle">TV settings</span></h2>
+      <p id="setupHint" class="hide">Choose how this TV works. You can also choose with the TV remote.</p>
+      <div class="row seg" id="modeSeg">
+        <button class="ghost" data-mode="timer"><i data-lucide="timer"></i> Timer only</button>
+        <button class="ghost" data-mode="youtube"><i data-lucide="play"></i> YouTube</button>
+      </div>
+      <label class="small" for="defSelect">Default timer when the TV starts</label>
+      <select id="defSelect" aria-label="Default timer">
+        <option value="0">None</option><option value="60">1 minute</option><option value="300">5 minutes</option>
+        <option value="600">10 minutes</option><option value="900">15 minutes</option><option value="1800">30 minutes</option>
+        <option value="2700">45 minutes</option><option value="3600">60 minutes</option><option value="5400">90 minutes</option>
+        <option value="7200">2 hours</option>
+      </select>
+      <div id="stickyRow" class="hide">
+        <label class="opt"><input id="stickyBox" type="checkbox"> <span><b>Sticky</b>: keep the TV locked to KidsMode</span></label>
+        <p class="small">Turn it off and the TV works normally: the app can be closed or uninstalled.</p>
+        <p class="small"><a href="#" id="releaseLink">Remove strict lock</a> (only if you set it up; lets the app be uninstalled)</p>
+      </div>
+    </div>
+
+    <div id="videoCard" class="card">
       <h2><i data-lucide="clapperboard"></i> Video</h2>
       <p id="now">Nothing playing</p>
       <input id="urlInput" class="url" type="text" inputmode="url" autocomplete="off" placeholder="Paste a YouTube link" aria-label="YouTube link">
@@ -30,25 +51,31 @@
       <div class="row"><button id="pauseBtn" class="ghost"><span id="pauseLbl"><i data-lucide="pause"></i> Pause</span></button><button id="stopBtn" class="ghost"><i data-lucide="square"></i> Stop video</button></div>
     </div>
 
-    <div class="card">
+    <div id="timerCard" class="card">
       <h2><i data-lucide="timer"></i> Timer</h2>
+      <p id="timerHint" class="small hide">While the timer runs, the TV steps aside so it can be used freely. When it ends, KidsMode comes back with "Time's up".</p>
       <div id="clock" class="clock">No timer</div>
       <div class="row" id="presets">
-        <button class="ghost" data-start="15">15 min</button><button class="ghost" data-start="30">30 min</button>
-        <button class="ghost" data-start="45">45 min</button><button class="ghost" data-start="60">60 min</button>
+        <button class="ghost" data-start="60">1 min</button><button class="ghost" data-start="300">5 min</button><button class="ghost" data-start="600">10 min</button>
+        <button class="ghost" data-start="900">15 min</button><button class="ghost" data-start="1800">30 min</button><button class="ghost" data-start="3600">60 min</button>
       </div>
-      <div class="row"><input id="minInput" class="min" type="number" min="1" max="480" inputmode="numeric" placeholder="min" aria-label="Minutes"><button id="startBtn">Start timer</button></div>
+      <div class="row"><input id="minInput" class="min" type="number" min="0" max="480" inputmode="numeric" placeholder="min" aria-label="Minutes"><input id="secInput" class="sec" type="number" min="0" max="59" inputmode="numeric" placeholder="sec" aria-label="Seconds"><button id="startBtn">Start timer</button></div>
       <div class="row" id="running">
-        <button class="ghost" data-extend="5">+5</button><button class="ghost" data-extend="15">+15</button>
+        <button class="ghost" data-extend="60">+1</button><button class="ghost" data-extend="300">+5</button><button class="ghost" data-extend="900">+15</button>
         <button class="ghost" id="cancelBtn">Cancel timer</button><button class="ghost" id="stopNowBtn">Stop now</button>
       </div>
     </div>
 
-    <div id="appCard" class="card hide">
-      <h2><i data-lucide="tv"></i> TV app</h2>
-      <p>To change TV settings or update the app, leave kiosk mode for 10 minutes. KidsMode comes back by itself.</p>
-      <div class="row"><button class="ghost" id="exitKioskBtn">Leave kiosk for 10 min</button><button class="ghost" id="resumeKioskBtn">Resume kiosk</button></div>
-      <p class="small"><a href="#" id="releaseLink">Remove strict lock</a> (only if you set it up; lets the app be uninstalled)</p>
+    <div id="breakCard" class="card hide">
+      <h2><i data-lucide="coffee"></i> Take a break</h2>
+      <p class="small">The TV steps aside so the kids can close the app and use other apps. KidsMode comes back when the break ends.</p>
+      <div id="breakLeft" class="clock hide"></div>
+      <div class="row" id="breakPresets">
+        <button class="ghost" data-break="300">5 min</button><button class="ghost" data-break="600">10 min</button>
+        <button class="ghost" data-break="900">15 min</button><button class="ghost" data-break="1800">30 min</button>
+      </div>
+      <div class="row"><input id="bMinInput" class="min" type="number" min="0" max="480" inputmode="numeric" placeholder="min" aria-label="Break minutes"><input id="bSecInput" class="sec" type="number" min="0" max="59" inputmode="numeric" placeholder="sec" aria-label="Break seconds"><button id="breakBtn" class="ghost">Start break</button></div>
+      <div class="row"><button id="endBreakBtn" class="ghost hide">End break now</button></div>
     </div>
   </section>
 </main><script type="module" src="parent.js"></script></body></html>

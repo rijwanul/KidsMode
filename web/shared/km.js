@@ -41,6 +41,13 @@ export function timeLeft(ms) {
   return m >= 60 ? Math.floor(m / 60) + 'h ' + String(m % 60).padStart(2, '0') + 'm' : m + 'm';
 }
 
+// 1:05 or 1:02:03 - a countdown with seconds
+export function clockText(ms) {
+  const s = Math.ceil(Math.max(0, ms) / 1000);
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = s % 60;
+  return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(r).padStart(2, '0');
+}
+
 // connect({code, role, key}, {onState, onMessage, onFatal}) -> { send(obj), close() }
 // onState: 'connecting' | 'open' | 'reconnecting'. onFatal(code, reason) ends the connection for good.
 export function connect({ code, role, key }, { onState = () => {}, onMessage = () => {}, onFatal = () => {} }) {

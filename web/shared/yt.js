@@ -32,6 +32,7 @@ export function describeError(code) {
     case '2': return 'That link is not a valid video.';
     case '5': return 'The TV player had a problem with this video. Try again or pick another.';
     case 'network': return "The TV couldn't reach YouTube. Check the TV's internet connection.";
+    case 'timermode': return 'This TV is in Timer-only mode. Switch to YouTube mode in the TV settings to play videos.';
     case 'timesup': return "Time's up on the TV. Dismiss it or add time first.";
     default: return 'This video could not be played.';
   }
