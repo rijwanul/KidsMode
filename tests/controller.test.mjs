@@ -149,7 +149,7 @@ test('sticky: on by default, saved, tells the app', () => {
 });
 
 test('power-off: default timer after a clean end, resume what was left, stay locked, or allow power off', () => {
-  const S = { ready: true, defaultSec: 1800 };
+  const S = { ready: true, defaultSec: 1800, fresh: { on: false } }; // the fresh-start rule has its own tests
   const e = make({ settings: S });
   assert.equal(e.c.bootStart(), true);
   assert.equal(e.last().timer.leftMs, 1800000);
@@ -175,7 +175,7 @@ test('power-off: default timer after a clean end, resume what was left, stay loc
 });
 
 test('"Allow power off": the next start is fresh with the default timer, once', () => {
-  const S = { ready: true, defaultSec: 1800 };
+  const S = { ready: true, defaultSec: 1800, fresh: { on: false } };
   const e = make({ settings: S, timesUp: true });
   e.c.publish();
   assert.equal(e.last().offOk, false);
@@ -213,7 +213,8 @@ test('"Start a New Session": a fresh default timer after the lock, counted in th
   assert.equal(e.last().timer.leftMs, 120000);
   const none = mk({});
   none.c.handle({ t: 'newsession' });
-  assert.equal(none.last().timer.leftMs, 1800000); // no default timer set: 30 minutes
+  assert.equal(none.last().timer, null); // no default time set: no session; the phone offers to set one
+  assert.equal(none.replies.at(-1).err, 'nodefault');
   const setup = mk({}, { extra: { settings: {} } });
   setup.c.handle({ t: 'newsession' });
   assert.equal(setup.last().timer, null);
@@ -330,7 +331,8 @@ test('unlock: no timer, no limit, Sticky off; lock puts Sticky back; timers are 
   assert.equal(e.last().timer, null);
   assert.equal(e.last().sticky, false);
   assert.equal(e.last().remainingSec, 3600); // the unused timer was given back
-  assert.equal(e.kcalls.at(-1) === 'resume' || e.kcalls.includes('sticky:off'), true);
+  assert.equal(e.kcalls.includes('sticky:off'), true);
+  assert.ok(e.kcalls.at(-1).startsWith('pause:')); // unlocked: the app steps aside, no KidsMode window
   e.c.handle({ t: 'timer', op: 'start', sec: 60 });
   e.c.handle({ t: 'config', sticky: true });
   assert.equal(e.last().timer, null);
@@ -341,7 +343,8 @@ test('unlock: no timer, no limit, Sticky off; lock puts Sticky back; timers are 
   e.c.handle({ t: 'lock' });
   assert.equal(e.last().unlocked, false);
   assert.equal(e.last().sticky, true);
-  assert.equal(e.kcalls.at(-1), 'sticky:on');
+  assert.ok(e.kcalls.includes('sticky:on'));
+  assert.equal(e.kcalls.at(-1), 'resume'); // locked: KidsMode comes to the front
   e.c.handle({ t: 'timer', op: 'start', sec: 60 });
   assert.equal(e.last().timer.leftMs, 60000);
 });
@@ -393,7 +396,7 @@ test('new pair code: needs the parental code, the TV switches and tells the phon
   e.c.handle({ t: 'newcode', pin: '1234' });
   assert.equal(e.replies.at(-1).code, 'NEW234');
   assert.equal(made, 2);
-  assert.equal(e.last().v, 7);
+  assert.equal(e.last().v, 8);
   e.c.handle({ t: 'reload' });
   assert.equal(reloaded, 1);
 });
@@ -574,4 +577,73 @@ test('nudge: not while unlocked, and unlocking cancels it', () => {
   e.c.handle({ t: 'nudge', op: 'on' });
   assert.equal(e.sent.at(-2).err, 'unlocked');
   assert.equal(e.last().nudge.on, false);
+});
+
+test('fresh start: a power-off of at least the chosen time gives a new default session; a shorter one resumes', () => {
+  const S = { ready: true, defaultSec: 1800, dailySec: 7200 };
+  const saved = { settings: S, timer: { endsAt: 1_000_000 + 600000, totalMs: 1800000 }, seenAt: 1_000_000, usage: { day: '1970-1-1', usedMs: 1800000 } };
+  const short = make(JSON.parse(JSON.stringify(saved)), 1_000_000 + 5 * 60000, { boot: true }); // off 5 min (default window is 10)
+  short.c.publish();
+  assert.equal(short.last().timer.leftMs, 600000);
+  const long = make(JSON.parse(JSON.stringify(saved)), 1_000_000 + 11 * 60000, { boot: true });
+  assert.deepEqual(long.c.bootPlan(), { sessionSec: 1800, remainingSec: 7200 - 20 * 60, capped: false }); // 10 unused minutes given back
+  assert.equal(long.c.bootStart(), true);
+  assert.equal(long.last().timer.leftMs, 1800000);
+  const locked = make({ settings: S, timesUp: true, seenAt: 1_000_000 }, 1_000_000 + 11 * 60000, { boot: true }); // even "Time to rest" is cleared
+  locked.c.bootStart();
+  assert.equal(locked.last().screen, 'home');
+  assert.equal(locked.last().timer.leftMs, 1800000);
+  const zero = make(JSON.parse(JSON.stringify({ ...saved, settings: { ...S, fresh: { on: true, afterSec: 0 } } })), 1_000_000 + 1000, { boot: true }); // 0: always fresh
+  zero.c.bootStart();
+  assert.equal(zero.last().timer.leftMs, 1800000);
+  const off = make(JSON.parse(JSON.stringify({ ...saved, settings: { ...S, fresh: { on: false, afterSec: 600 } } })), 1_000_000 + 5 * 3600000, { boot: true });
+  off.c.publish();
+  assert.equal(off.last().timer.leftMs, 600000); // the setting is off: always resume
+});
+
+test('fresh start: standby counts toward the timer; a long one starts fresh, capped by the day', () => {
+  const e = make({ settings: { ready: true, defaultSec: 1800, dailySec: 2400 } });
+  e.c.handle({ t: 'timer', op: 'start', sec: 1800 });
+  e.t += 5 * 60000; // standby of 5 minutes (shorter than the window): the timer lost 5 minutes
+  assert.equal(e.c.afterBreak(5 * 60000), false);
+  assert.equal(e.last().timer.leftMs, 25 * 60000);
+  e.t += 30 * 60000; // 30 minutes more in standby: the 30-minute timer ran out meanwhile
+  assert.equal(e.c.afterBreak(30 * 60000), true);
+  assert.equal(e.last().screen, 'home'); // "Time to rest" is cleared
+  e.c.bootStart();
+  assert.equal(e.last().timer.leftMs, 600000); // the day is 2400 s with 1800 s used: 600 s left
+});
+
+test('fresh start: off at 0/custom values, and the setting is saved from the phone', () => {
+  const e = make();
+  e.c.publish();
+  assert.deepEqual(e.last().fresh, { on: true, afterSec: 600 });
+  e.c.handle({ t: 'config', freshOn: false, freshSec: 1800 });
+  assert.deepEqual(e.last().fresh, { on: false, afterSec: 1800 });
+  e.c.handle({ t: 'config', freshSec: -5 });
+  e.c.handle({ t: 'config', freshSec: 'abc' });
+  assert.equal(e.last().fresh.afterSec, 1800);
+});
+
+test('until daily limit: a free timer of what is left; needs a limit', () => {
+  const none = make();
+  none.c.handle({ t: 'timer', op: 'untilLimit' });
+  assert.equal(none.sent.at(-2).err, 'nolimit');
+  assert.equal(none.last().timer, null);
+  const e = make({ settings: { ready: true, dailySec: 7200 } });
+  e.c.handle({ t: 'timer', op: 'start', sec: 1200 });
+  e.t += 600000;
+  e.c.handle({ t: 'timer', op: 'untilLimit' });
+  assert.equal(e.last().timer.free, true);
+  assert.equal(e.last().timer.leftMs, (7200 - 600) * 1000);
+  assert.equal(e.last().remainingSec, 7200 - 600);
+});
+
+test('test ping: the TV shows a message and answers', () => {
+  const e = make();
+  const evs = [];
+  const c = createController({ now: () => e.t, loadSaved: () => e.saved, save: () => {}, send: (m) => evs.push(m), onEvent: (x) => evs.push(x) });
+  c.handle({ t: 'board', kind: 'ping' });
+  assert.ok(evs.some((x) => x.t === 'reply' && x.cmd === 'ping' && x.ok));
+  assert.ok(evs.some((x) => x.type === 'general' && /test ping/.test(x.text)));
 });
