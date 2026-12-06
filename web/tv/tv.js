@@ -11,6 +11,7 @@ $('site').textContent = location.host + location.pathname.replace(/tv\/?$/, '');
 document.addEventListener('keydown', (e) => {
   e.preventDefault();
   if (keeping) { hideOverlays(); return; } // a message set to "keep open" closes on any remote button
+  if (!$('updateRow').classList.contains('hide') && $('setup').classList.contains('hide') && (e.key === 'Enter' || e.keyCode === 23 || e.keyCode === 66)) { $('updateBtn').click(); return; }
   if ($('setup').classList.contains('hide')) return;
   const btns = [...document.querySelectorAll('#setup button:not(:disabled)')];
   const i = btns.indexOf(document.activeElement);
@@ -367,3 +368,36 @@ setInterval(checkVersion, 10 * 60 * 1000);
 
 // Keep a copy of the page on the TV, so it opens at once even when the Wi-Fi is not up yet right after power-on (see sw.js)
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+
+// ---- update app: when someone opens the app by hand from the TV's app drawer, offer a newer APK from the project's releases -------
+let updateUrl = '', updateBusy = false, updateHide = 0;
+function showUpdate(text, busy) {
+  $('updateText').textContent = text;
+  updateBusy = !!busy;
+  $('updateBtn').disabled = !!busy;
+  $('updateRow').classList.remove('hide');
+  icons();
+  if (!busy) $('updateBtn').focus();
+}
+window.kmOpened = async (installed) => {
+  if (!(installed > 0) || !window.KidsModeApp) return;
+  try {
+    const r = await fetch('https://api.github.com/repos/rijwanul/KidsMode/releases/latest', { headers: { Accept: 'application/vnd.github+json' } });
+    if (!r.ok) return;
+    const rel = await r.json();
+    const n = parseInt(String(rel.tag_name || '').replace(/\D/g, ''), 10);
+    const apk = (rel.assets || []).find((a) => /\.apk$/i.test(a.name));
+    if (!(n > installed) || !apk) return;
+    updateUrl = apk.browser_download_url;
+    showUpdate('Update app (version ' + n + ')');
+    clearTimeout(updateHide);
+    updateHide = setTimeout(() => { if (!updateBusy) $('updateRow').classList.add('hide'); }, 120000); // only offered for a couple of minutes
+  } catch { /* no connection: no offer */ }
+};
+window.kmUpdate = (state) => {
+  if (state === 'downloading') showUpdate('Downloading the update...', true);
+  else if (state === 'ready') { showUpdate('Choose Install on the next screen', true); setTimeout(() => $('updateRow').classList.add('hide'), 60000); }
+  else if (state === 'allow') showUpdate('Allow KidsMode to install apps, then come back and press OK');
+  else showUpdate('The update did not work. Press OK to try again');
+};
+$('updateBtn').onclick = () => { if (!updateBusy && updateUrl && window.KidsModeApp) window.KidsModeApp.postMessage('update:' + updateUrl); };
