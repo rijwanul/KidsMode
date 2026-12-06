@@ -62,3 +62,5 @@ button:focus, button:focus-visible { outline: 4px solid #fff; outline-offset: 3p
 .row.seg button { flex: 1; }
 .card input.sec { text-transform: none; }
 .card input[type=checkbox] { width: 1.4em; height: 1.4em; padding: 0; flex: none; accent-color: var(--accent); }
+
+.wm { position: fixed; right: 2vw; bottom: 2vh; font-size: .9rem; letter-spacing: .15em; color: rgba(157,176,221,.35); font-variant-numeric: tabular-nums; }

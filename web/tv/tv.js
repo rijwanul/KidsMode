@@ -104,6 +104,7 @@ function start() {
   if (conn) conn.close();
   const s = session();
   $('code').textContent = formatCode(s.code);
+  $('wmCode').textContent = formatCode(s.code); // a faint code on the time's up screen, so a parent can always pair a phone to unlock
   drawQr(s.code);
   conn = connect({ code: s.code, role: 'tv', key: s.key }, {
     onState(st) {
