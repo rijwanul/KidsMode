@@ -153,7 +153,7 @@ function onEvent(ev) {
 // after a full power-off: say hello and count down from 10, then the default timer begins
 const GREET_SEC = 10; // long enough to read the message
 function greet(plan, done) {
-  const text = plan.capped ? 'You have ' + spoken(plan.remainingSec) + ' to watch TV today.'
+  const text = plan.unlimited ? 'You can watch TV freely now' + (plan.remainingSec === null ? '.' : ' until today\'s limit (' + spoken(plan.remainingSec) + ' left).') : plan.capped ? 'You have ' + spoken(plan.remainingSec) + ' to watch TV today.'
     : 'You have ' + spoken(plan.sessionSec) + ' to watch TV now' + (plan.remainingSec === null ? '.' : ' and ' + spoken(plan.remainingSec) + ' remaining in total today.');
   $('greetText').textContent = text;
   $('greet').classList.remove('hide');
@@ -275,14 +275,15 @@ if (isBoot) {
 let lastBreakAt = 0;
 function afterBreak(offMs) {
   if (Date.now() - lastBreakAt < 8000) return; // the page's own check and the app's report can both fire for one standby
-  if (!controller.afterBreak(offMs)) return;
   lastBreakAt = Date.now();
+  if (!controller.afterBreak(offMs)) return;
   const plan = controller.bootPlan();
   if (plan && !plan.rest) greet(plan, () => controller.bootStart()); else controller.bootStart();
 }
 let screenOffAt = 0, appReports = false, lastBeat = Date.now();
 window.kmScreen = (state, offMs) => {
   appReports = true;
+  controller.screenOff(state === 'off');
   if (state === 'off') screenOffAt = Date.now();
   else { const off = offMs > 0 ? offMs : screenOffAt ? Date.now() - screenOffAt : 0; screenOffAt = 0; lastBeat = Date.now(); if (off > 0) afterBreak(off); }
 };

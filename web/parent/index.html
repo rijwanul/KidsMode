@@ -116,6 +116,7 @@
         <option value="0">None</option><option value="30">30 seconds</option><option value="60">1 minute</option><option value="300">5 minutes</option>
         <option value="600">10 minutes</option><option value="900">15 minutes</option><option value="1800">30 minutes</option>
         <option value="2700">45 minutes</option><option value="3600">60 minutes</option><option value="5400">90 minutes</option><option value="7200">2 hours</option>
+        <option value="-1">Unlimited</option>
         <option value="custom">Custom...</option>
       </select>
       <div id="defCustom" class="row hide">
@@ -182,6 +183,19 @@
     <section class="card">
       <h2><i data-lucide="users"></i> Saved names</h2>
       <div id="nameList" class="names"></div>
+    </section>
+    <section class="card">
+      <h2><i data-lucide="chart-no-axes-column"></i> Usage</h2>
+      <table id="usageTable" class="usage">
+        <thead><tr><th></th><th>Today</th><th>7 days</th><th>30 days</th></tr></thead>
+        <tbody>
+          <tr><th>TV on</th><td id="uOn1"></td><td id="uOn7"></td><td id="uOn30"></td></tr>
+          <tr><th>Standby</th><td id="uSb1"></td><td id="uSb7"></td><td id="uSb30"></td></tr>
+          <tr><th>Locks applied</th><td id="uLk1"></td><td id="uLk7"></td><td id="uLk30"></td></tr>
+        </tbody>
+      </table>
+      <p class="muted small">Kept on the TV for 30 days. "TV on" is the time the screen was on; "Locks applied" counts a timer running out, Stop TV now and the Lock button. Standby is exact with the latest TV app and approximate in a browser or with an older app. A power-off at the wall counts as neither.</p>
+      <div class="row left"><button id="clearUsage" class="chip">Clear usage</button> <span id="usageMsg" class="muted small" role="status"></span></div>
     </section>
     <section class="card">
       <h2><i data-lucide="tv"></i> This TV</h2>

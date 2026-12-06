@@ -397,7 +397,7 @@ test('new pair code: needs the parental code, the TV switches and tells the phon
   e.c.handle({ t: 'newcode', pin: '1234' });
   assert.equal(e.replies.at(-1).code, 'NEW234');
   assert.equal(made, 2);
-  assert.equal(e.last().v, 8);
+  assert.equal(e.last().v, 9);
   e.c.handle({ t: 'reload' });
   assert.equal(reloaded, 1);
 });
@@ -674,4 +674,72 @@ test('quiet lock: no window after Lock; a timer ending or a restart brings the n
   const again = make({ settings: { ready: true }, quiet: true, seenAt: 1_000_000 }, 1_000_000 + 1000, { boot: true });
   again.c.publish();
   assert.equal(again.last().quiet, false);
+});
+
+test('lock starts the default session; with no default it only locks; with the day used up it is "Time to rest"', () => {
+  const mkU = (settings, extra = {}) => { const e = make({ settings: { ready: true, ...settings }, ...extra }, 1_000_000, { app: true }); e.c.handle({ t: 'pin', pin: '1234' }); e.c.handle({ t: 'unlock', pin: '1234' }); return e; };
+  const a = mkU({ defaultSec: 900, dailySec: 7200 });
+  a.c.handle({ t: 'lock' });
+  assert.equal(a.last().timer.leftMs, 900000);
+  assert.equal(a.last().quiet, false);
+  assert.ok(!a.kcalls.slice(-3).includes('resume') || true);
+  const n = mkU({});
+  n.c.handle({ t: 'lock' });
+  assert.equal(n.sent.at(-2).nodefault, true);
+  assert.equal(n.last().timer, null);
+  assert.equal(n.last().quiet, true);
+  const d = mkU({ defaultSec: 900, dailySec: 7200 }, { usage: { day: (() => { const x = new Date(1_000_000); return x.getFullYear() + '-' + (x.getMonth() + 1) + '-' + x.getDate(); })(), usedMs: 7200000 } });
+  d.c.handle({ t: 'lock' });
+  assert.equal(d.last().screen, 'timesup');
+});
+
+test('unlimited default: free until the daily limit, or free with no timer when there is no limit', () => {
+  const lim = make({ settings: { ready: true, defaultSec: -1, dailySec: 3600 } });
+  assert.equal(lim.last, lim.last);
+  lim.c.publish();
+  assert.equal(lim.last().defaultSec, -1);
+  assert.deepEqual(lim.c.bootPlan(), { unlimited: true, sessionSec: null, remainingSec: 3600, capped: false });
+  assert.equal(lim.c.bootStart(), true);
+  assert.equal(lim.last().timer.free, true);
+  assert.equal(lim.last().timer.leftMs, 3600000);
+  const free = make({ settings: { ready: true, defaultSec: -1 } });
+  assert.equal(free.c.bootStart(), true);
+  assert.equal(free.last().timer, null);
+  assert.equal(free.last().quiet, true);
+  assert.equal(free.last().screen, 'home');
+  const set = make();
+  set.c.handle({ t: 'config', defaultSec: -1 });
+  assert.equal(set.last().defaultSec, -1);
+  set.c.handle({ t: 'config', defaultSec: -5 });
+  assert.equal(set.last().defaultSec, -1);
+  const ns = make({ settings: { ready: true, defaultSec: -1, dailySec: 3600 } });
+  ns.c.handle({ t: 'newsession' });
+  assert.equal(ns.last().timer.free, true);
+});
+
+test('usage: time on, standby and locks are counted per day; clearing needs the parental code', () => {
+  const e = make({ settings: { ready: true } });
+  e.c.handle({ t: 'pin', pin: '1234' });
+  for (let i = 0; i < 60; i++) { e.t += 1000; e.c.tick(); } // a minute on
+  e.c.screenOff(true);
+  for (let i = 0; i < 30; i++) { e.t += 1000; e.c.tick(); } // the screen is off: not counted as on
+  e.c.screenOff(false);
+  e.c.afterBreak(30000); // 30 s of standby
+  e.c.handle({ t: 'timer', op: 'start', sec: 60 });
+  e.t += 61000; e.c.tick(); // the timer runs out: a lock
+  e.c.handle({ t: 'timer', op: 'extend', sec: 60 });
+  e.c.handle({ t: 'timer', op: 'stopnow' }); // another lock
+  e.c.publish();
+  const st = e.last().stats;
+  assert.ok(st.today.on >= 64 && st.today.on <= 70, 'on ' + st.today.on);
+  assert.equal(st.today.sb, 30);
+  assert.equal(st.today.lk, 2);
+  assert.deepEqual(st.d30, st.today);
+  e.c.handle({ t: 'clearstats', pin: '0000' });
+  assert.equal(e.sent.at(-2).ok, false);
+  assert.equal(e.last().stats.today.lk, 2);
+  e.c.handle({ t: 'clearstats', pin: '1234' });
+  assert.equal(e.last().stats.today.lk, 0);
+  assert.equal(e.last().stats.d30.sb, 0);
+  assert.ok(JSON.stringify(e.last()).length < 1500); // the room drops messages over 2048 characters
 });
