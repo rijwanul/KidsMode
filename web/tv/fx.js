@@ -54,6 +54,15 @@ function say(text) {
     setTimeout(() => window.speechSynthesis.speak(u), 900);
   } catch { /* no voice */ }
 }
+// a soft two-note chime when a nudge window opens
+export function nudgeChime() {
+  try {
+    const ctx = audio();
+    if (!ctx) return;
+    const t = ctx.currentTime + 0.05;
+    note(ctx, 659, t, 0.7, 0.22); note(ctx, 523, t + 0.35, 0.9, 0.22);
+  } catch { /* no sound on this device */ }
+}
 export function celebrateSound(name, points) {
   try {
     const ctx = audio();

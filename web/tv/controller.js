@@ -18,6 +18,22 @@ const FX = ['none', 'confetti', 'balloons', 'cakes', 'emoji'];
 // "🎉, ⭐" -> ['🎉','⭐'] (comma separated, at most 8, each at most 8 characters)
 const cleanEmojis = (v) => String(v ?? '').split(',').map((x) => x.trim()).filter((x) => x && x.length <= 8).slice(0, 8);
 const MAX_NAMES = 20, NAME_LEN = 16, MSG_LEN = 140;
+// Nudge Time: a reminder window that comes back every `everySec` for `forSec` seconds, for `durSec` in all (meal times and the like)
+const NUDGE_MSG = 'Time to eat. Please come to the table.', NUDGE_MSG_LEN = 120;
+const NUDGE_DEFAULT = { everySec: 300, forSec: 15, msg: NUDGE_MSG, durSec: 1800 };
+const inRange = (v, lo, hi) => { const n = Math.round(Number(v)); return Number.isFinite(n) && n >= lo && n <= hi ? n : null; };
+function cleanNudge(o, base = NUDGE_DEFAULT) { // -> {values} or {err}
+  const everySec = o.everySec === undefined ? base.everySec : inRange(o.everySec, 10, 86400);
+  const forSec = o.forSec === undefined ? base.forSec : inRange(o.forSec, 5, 99);
+  const durSec = o.durSec === undefined ? base.durSec : inRange(o.durSec, 60, MAX_SEC);
+  const msg = o.msg === undefined ? base.msg : String(o.msg).replace(/\s+/g, ' ').trim().slice(0, NUDGE_MSG_LEN);
+  if (everySec === null) return { err: 'every' };
+  if (forSec === null) return { err: 'for' };
+  if (durSec === null) return { err: 'dur' };
+  if (!msg) return { err: 'msg' };
+  if (forSec >= everySec) return { err: 'longer' };
+  return { values: { everySec, forSec, msg, durSec } };
+}
 
 const clampSec = (v) => {
   const n = Math.round(Number(v));
@@ -44,11 +60,15 @@ export function createController({
     sticky: ss.sticky !== false, // on unless a parent turned it off
     idleFree: !!ss.idleFree, // with no timer running: false = KidsMode stays in front (locked), true = the kids may use the TV
     names: Array.isArray(ss.names) ? ss.names.map(cleanName).filter(Boolean).slice(0, MAX_NAMES) : [],
+    nudge: cleanNudge(ss.nudge || {}).values || { ...NUDGE_DEFAULT },
     pin: ss.pin && typeof ss.pin.salt === 'string' && typeof ss.pin.hash === 'string' ? { salt: ss.pin.salt, hash: ss.pin.hash } : null,
   };
   const pair = (o) => (o && Number(o.endsAt) > 0 ? { endsAt: Number(o.endsAt), totalMs: Number(o.totalMs) || 0 } : null);
   let timer = pair(saved.timer);
   let usage = saved.usage && typeof saved.usage.day === 'string' ? { day: saved.usage.day, usedMs: Math.max(0, Number(saved.usage.usedMs) || 0) } : { day: dayKey(), usedMs: 0 };
+  // a running nudge period: {endsAt, nextAt, showUntil}. A power-off at the wall (boot) cancels it.
+  let nudgeRun = !boot && saved.nudgeRun && Number(saved.nudgeRun.endsAt) > now()
+    ? { endsAt: Number(saved.nudgeRun.endsAt), nextAt: Number(saved.nudgeRun.nextAt) || 0, showUntil: Number(saved.nudgeRun.showUntil) || 0 } : null;
   let timesUp = !!saved.timesUp;
   let unlocked = !!saved.unlocked;
   let offOk = !!saved.offOk; // a parent allowed switching the TV off: the next start is a fresh one
@@ -70,6 +90,17 @@ export function createController({
     const day = dayKey();
     if (usage.day !== day) { usage = { day, usedMs: 0 }; changed = true; }
     if (timer && now() >= timer.endsAt) { timer = null; timesUp = true; offOk = false; changed = true; }
+    if (nudgeRun) {
+      const n = settings.nudge, t = now();
+      if (nudgeRun.showUntil) {
+        if (t >= nudgeRun.showUntil) { nudgeRun.showUntil = 0; changed = true; }
+      } else if (t >= nudgeRun.endsAt) { nudgeRun = null; changed = true; }
+      else if (t >= nudgeRun.nextAt) {
+        if (screen() === 'home') nudgeRun.showUntil = t + n.forSec * 1000; // not over the setup or time's up screens
+        while (nudgeRun.nextAt <= t) nudgeRun.nextAt += n.everySec * 1000;
+        changed = true;
+      }
+    }
     return changed;
   }
   const setup = () => !settings.ready;
@@ -86,7 +117,7 @@ export function createController({
     const rem = remainingMs();
     return {
       t: 'state',
-      v: 5,
+      v: 6,
       screen: screen(),
       defaultSec: settings.defaultSec,
       dailySec: settings.dailySec,
@@ -97,6 +128,12 @@ export function createController({
       pinSet: !!settings.pin,
       names: settings.names,
       offOk: timesUp && !unlocked && offOk,
+      nudge: {
+        on: !!nudgeRun, ...settings.nudge,
+        nextInMs: nudgeRun && nudgeRun.nextAt < nudgeRun.endsAt ? Math.max(0, nudgeRun.nextAt - now()) : null,
+        leftMs: nudgeRun ? Math.max(0, nudgeRun.endsAt - now()) : null,
+        showLeftMs: nudgeRun && nudgeRun.showUntil ? Math.max(0, nudgeRun.showUntil - now()) : null,
+      },
       timer: timer ? { leftMs: Math.max(0, timer.endsAt - now()), totalMs: timer.totalMs } : null,
       error,
       app: !!isApp(),
@@ -106,6 +143,7 @@ export function createController({
   const FREE_STEP_MS = 3600000; // while the TV is free with no timer, the app is told to step aside one hour at a time
   function awayUntil() {
     if (!settings.sticky) return 0;
+    if (nudgeRun && nudgeRun.showUntil) return 0; // a nudge is on: KidsMode comes to the front
     if (timer) return timer.endsAt;
     const rem = remainingMs();
     if (settings.idleFree && !timesUp && !unlocked && !setup() && (rem === null || rem > 0)) return now() + FREE_STEP_MS; // free: no timer, not locked, day not used up
@@ -123,7 +161,7 @@ export function createController({
   }
   function persist() {
     lastSaved = now();
-    save({ timer, timesUp, offOk, usage, unlocked, settings: { ...settings }, seenAt: lastSaved });
+    save({ timer, nudgeRun, timesUp, offOk, usage, unlocked, settings: { ...settings }, seenAt: lastSaved });
   }
   function publish() {
     persist();
@@ -232,6 +270,20 @@ export function createController({
         case 'stopnow': release(timer); timer = null; timesUp = true; offOk = false; break;
       }
       if (!timesUp && error && error.code === 'timesup') error = null; // the lock is gone, so is its warning
+    },
+    // Nudge Time: op 'on' starts a period with the saved values, 'off' cancels it, 'save' stores new values (and restarts a running period)
+    nudge(m) {
+      if (setup()) return;
+      const start = () => { const t = now(); nudgeRun = { endsAt: t + settings.nudge.durSec * 1000, nextAt: t + settings.nudge.everySec * 1000, showUntil: 0 }; };
+      if (m.op === 'on') start();
+      else if (m.op === 'off') nudgeRun = null;
+      else if (m.op === 'save') {
+        const r = cleanNudge(m, settings.nudge);
+        if (!r.values) return reply('nudge', false, { err: r.err });
+        settings.nudge = r.values;
+        if (nudgeRun) start();
+        reply('nudge', true);
+      }
     },
     // message board: a reward for a name (or everyone), or a plain message
     board(m) {
