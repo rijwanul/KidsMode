@@ -31,7 +31,18 @@ A parent's phone controls a kids' Android TV: set a screen-time timer and a dail
 | <img src="https://unpkg.com/lucide-static@1.88.0/icons/octagon-x.svg" width="18" height="18" alt=""> | **"Time to rest" screen** with no dismiss button. It ends when a parent adds time, starts a new session or unlocks. If the TV is switched off while locked it stays locked, unless the parent taps "Ok, Allow power off". A daily limit, a 3-2-1 greeting after power-off, an Unlock with a parental code, and a message board with rewards are included. | <img src="https://unpkg.com/lucide-static@1.88.0/icons/check.svg" width="18" height="18" alt=""> done |
 | <img src="https://unpkg.com/lucide-static@1.88.0/icons/lock.svg" width="18" height="18" alt=""> | **Kiosk mode.** The app is the TV's Home app, reopens itself if it is closed and starts on boot. Optional strict lock-task mode. A **Sticky** switch on the phone turns it off. Built, not yet tried on a real TV. | <img src="https://unpkg.com/lucide-static@1.88.0/icons/circle-dot.svg" width="18" height="18" alt="">  built |
 
-Also on the phone: changing the parental code needs the old code; **Settings > Connect to a different TV** moves the phone (and a logged-in account, with the new TV's parental code) to another TV or to one whose code was reset. The message board has **Keep open** (until a remote button is pressed), **Randomness** (random colour and font, Bengali fonts for Bengali text) and an **Effect** (confetti, balloons, cakes or your own emoji). **Nudge Time** (a switch under the message board, off by default) shows a message with a countdown on the TV every few minutes for a set time, for meal times and the like; it cannot be closed from the remote. The TV page keeps an offline copy so it starts quickly after a power-on. **Settings > When no timer is running** chooses between keeping the TV locked (default) and letting the kids use it freely between timers; the default timer and the daily limit accept custom minutes and seconds. **Settings > New pair code** makes a new code for the TV (needs the parental code); phones and accounts follow by themselves. A forgotten TV parental code is reset by reinstalling the TV app. The TV page updates itself within minutes after a new version is published (a TV page that is too old is flagged on the phone).
+### More features
+
+- **Parent accounts (optional).** Create a username and password on the phone to keep a TV paired for 30 days instead of 24 hours. Up to 8 accounts per TV. There is no email and no password reset: a new account needs the TV's code and parental code.
+- **Parental code.** A 4-digit code, set on first use, is needed to unlock the TV or change settings. Changing it needs the old code. A forgotten code is reset by reinstalling the TV app.
+- **Phone idle lock.** The controller asks for the parental code again after the phone has been idle for a while (2 minutes by default, changeable in Settings). It works even while the TV is off.
+- **Last known state.** While the TV is off, the controller shows what the TV last reported, read-only, with a "TV is off" banner.
+- **Default timer and daily limit.** Both accept custom minutes and seconds. The default timer starts after a power-on, with a 10 second greeting.
+- **When no timer is running.** Choose between keeping the TV locked to KidsMode (default) and letting the kids use the TV freely between timers.
+- **Message board.** Send a reward (10, 20 or 50 points, to a name or to everyone) or a plain message. Options: **Keep open** (stays until a remote button is pressed, at most 1 hour), **Randomness** (random colour and font, with Bengali fonts for Bengali text) and an **Effect** (confetti, balloons, cakes or your own emoji).
+- **Nudge Time.** For meal times and the like. A switch under the message board, off by default. When on, the TV shows your message with a countdown at a set interval, for a set period, and it cannot be closed with the remote. You choose how often ("Nudge every"), how long each nudge stays ("Nudge continues for", 5 to 99 seconds), the message, and the total period ("For"). Starting a nudge period also extends the TV timer to that length if the timer is shorter, within the daily limit. Nudging is not available while the TV is unlocked, and a power-off cancels it.
+- **Change TV or pair code.** **Settings > Connect to a different TV** moves a phone (and its account) to another TV. **Settings > New pair code** gives the TV a new code; phones follow by themselves.
+- **Automatic updates.** The TV page keeps an offline copy so it starts quickly after a power-on, and it updates itself within minutes of a new release. The phone warns if the TV page is too old.
 
 ## <img src="https://unpkg.com/lucide-static@1.88.0/icons/images.svg" width="18" height="18" alt=""> Screens
 
@@ -39,7 +50,7 @@ Also on the phone: changing the parental code needs the old code; **Settings > C
 <tr>
 <td align="center"><img src="docs/assets/tv-screen.png" width="400" alt="TV pairing screen"><br><sub><img src="https://unpkg.com/lucide-static@1.88.0/icons/tv.svg" width="18" height="18" alt=""> TV: the pairing code</sub></td>
 <td align="center"><img src="docs/assets/tv-timesup.png" width="400" alt="TV time's up screen"><br><sub><img src="https://unpkg.com/lucide-static@1.88.0/icons/alarm-clock.svg" width="18" height="18" alt=""> TV: time's up, no way to dismiss it</sub></td>
-<td align="center"><img src="docs/assets/parent-controls.png" width="170" alt="Parent phone controls"><br><sub><img src="https://unpkg.com/lucide-static@1.88.0/icons/smartphone.svg" width="18" height="18" alt=""> Phone: video and timer controls</sub></td>
+<td align="center"><img src="docs/assets/parent-controls.png" width="170" alt="Parent phone controls"><br><sub><img src="https://unpkg.com/lucide-static@1.88.0/icons/smartphone.svg" width="18" height="18" alt=""> Phone: timer and message controls</sub></td>
 </tr>
 </table>
 
@@ -65,7 +76,7 @@ sequenceDiagram
   P->>W: connect with code K7M2QX
   W-->>P: room: TV online, 1 parent (+ last TV state)
   W-->>TV: room: 1 parent
-  P->>W: command (play, timer…)
+  P->>W: command (timer, message…)
   W->>TV: command
   TV-->>W: state (what is on screen)
   W-->>P: state
@@ -123,4 +134,4 @@ Run it locally: serve `web/` (`python3 -m http.server 8080`) and open `http://lo
 
 ---
 
-<div align="center"><sub>Built for one family's living room. Parent-controlled, no accounts, no tracking.</sub></div>
+<div align="center"><sub>Built for one family's living room. Parent-controlled, no tracking, accounts optional.</sub></div>
