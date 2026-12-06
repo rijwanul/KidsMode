@@ -1,4 +1,5 @@
-import { TTL_MS, randomCode, randomKey, formatCode, store, connect, timeLeft, clockText } from '../shared/km.js';
+import { TTL_MS, randomCode, randomKey, formatCode, store, connect, timeLeft, clockText, spoken, brief } from '../shared/km.js';
+import { celebrateSound, confetti } from './fx.js';
 import { createController } from './controller.js';
 import { createPlayer } from './player.js';
 
@@ -53,15 +54,72 @@ function renderRoom() {
 }
 
 // ---- screens -------------------------------------------------------------------------------
-let selMode = null, selDef = 0;
+let selMode = null, selDef = 0, selDay = 0, pinTyped = '';
 function paintSetup() {
+  for (const b of document.querySelectorAll('#dayRow button')) b.classList.toggle('sel', +b.dataset.day === selDay);
+  $('pinDots').textContent = [0, 1, 2, 3].map((i) => (i < pinTyped.length ? '*' : '-')).join(' ');
   for (const b of document.querySelectorAll('#modeRow button')) b.classList.toggle('sel', b.dataset.mode === selMode);
   for (const b of document.querySelectorAll('#defRow button')) b.classList.toggle('sel', +b.dataset.def === selDef);
   $('setupDone').disabled = !selMode;
 }
 $('modeRow').onclick = (e) => { const b = e.target.closest('button'); if (b) { selMode = b.dataset.mode; paintSetup(); } };
 $('defRow').onclick = (e) => { const b = e.target.closest('button'); if (b) { selDef = +b.dataset.def; paintSetup(); } };
-$('setupDone').onclick = () => { if (selMode) controller.handle({ t: 'config', mode: selMode, defaultSec: selDef }); };
+$('dayRow').onclick = (e) => { const b = e.target.closest('button'); if (b) { selDay = +b.dataset.day; paintSetup(); } };
+$('pinRow').onclick = (e) => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  if (b.dataset.clear) pinTyped = '';
+  else if (pinTyped.length < 4) pinTyped += b.dataset.digit;
+  paintSetup();
+};
+$('setupDone').onclick = () => {
+  if (!selMode) return;
+  controller.handle({ t: 'config', mode: selMode, defaultSec: selDef, dailySec: selDay });
+  if (pinTyped.length === 4) controller.handle({ t: 'pin', pin: pinTyped });
+  pinTyped = '';
+};
+
+// ---- greeting, extra time, rewards and messages (shown on top of whatever is on screen) ----------------------
+let toastTimer = 0, stopConfetti = null, rewardTimer = 0;
+function toast(text, ms = 8000) {
+  $('reward').classList.add('hide');
+  $('toastText').textContent = text;
+  $('toast').classList.remove('hide');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => $('toast').classList.add('hide'), ms);
+}
+function reward(name, points) {
+  $('toast').classList.add('hide');
+  $('rewardText').textContent = 'Congratulations, ' + (name === 'All' ? 'everyone' : name) + '. You have got ' + points + ' points!';
+  $('reward').classList.remove('hide');
+  celebrateSound();
+  if (stopConfetti) stopConfetti();
+  stopConfetti = confetti($('confetti'), 6000);
+  clearTimeout(rewardTimer);
+  rewardTimer = setTimeout(() => { $('reward').classList.add('hide'); if (stopConfetti) stopConfetti(); stopConfetti = null; }, 8000);
+}
+function onEvent(ev) {
+  if (ev.type === 'extended') {
+    toast('Congratulations! You have ' + brief(ev.sec) + ' more to watch this time.' + (ev.remainingSec === null ? '' : ' Total remaining today: ' + brief(ev.remainingSec)));
+  } else if (ev.type === 'reward') reward(ev.name, ev.points);
+  else if (ev.type === 'general') toast(ev.text, 10000); // a plain message: no sound
+}
+// after a full power-off: say hello with 3, 2, 1, then the default timer begins
+function greet(plan, done) {
+  const text = plan.capped ? 'You have ' + spoken(plan.remainingSec) + ' to watch TV today.'
+    : 'You have ' + spoken(plan.sessionSec) + ' to watch TV now' + (plan.remainingSec === null ? '.' : ' and ' + spoken(plan.remainingSec) + ' remaining in total today.');
+  $('greetText').textContent = text;
+  $('greet').classList.remove('hide');
+  let n = 3;
+  $('greetCount').textContent = n;
+  const iv = setInterval(() => {
+    n -= 1;
+    if (n > 0) { $('greetCount').textContent = n; return; }
+    clearInterval(iv);
+    $('greet').classList.add('hide');
+    done();
+  }, 1000);
+}
 
 function render(s) {
   const wasSetup = !$('setup').classList.contains('hide');
@@ -95,6 +153,7 @@ const controller = createController({
   save: (s) => store.set('tvstate', s),
   send: (m) => { render(m); if (conn) conn.send(m); },
   player,
+  onEvent,
   isApp: () => !!window.KidsModeApp, // injected by the Android TV app, only into pages from our own site
   kiosk: (op) => window.KidsModeApp.postMessage(op),
 });
@@ -132,7 +191,11 @@ const bootParam = urlParams.get('boot');
 if (bootParam !== null) {
   urlParams.delete('boot'); // other parameters stay
   history.replaceState(null, '', location.pathname + (urlParams.toString() ? '?' + urlParams : ''));
-  if (store.get('lastBoot') !== bootParam) { store.set('lastBoot', bootParam); controller.bootStart(); }
+  if (store.get('lastBoot') !== bootParam) {
+    store.set('lastBoot', bootParam);
+    const plan = controller.bootPlan();
+    if (plan && !plan.rest) greet(plan, () => controller.bootStart()); else controller.bootStart();
+  }
 }
 document.addEventListener('visibilitychange', () => controller.tick());
 render(controller.snapshot()); // after a restart: show time's up again if it is still on

@@ -12,7 +12,11 @@
 - **Sticky** (on by default, a switch on the phone): on = everything above. Off = no watchdog, no strict lock, the Home button goes to the TV's normal Home screen, and the app can be closed or uninstalled. The setting is saved on the TV.
 - **Take a break** (phone): 5, 10, 15 or 30 minutes, or any minutes and seconds. The app steps aside and opens the TV's normal Home screen, so the kids can use other apps; a playing video is paused. When the break ends, KidsMode comes back by itself.
 - **Two modes**, chosen on the TV with the remote or on the phone (first-run setup): *YouTube* (the full player, timer inside the kiosk) and *Timer only* (while the timer runs the app steps aside like a break, and when it ends KidsMode returns with the "Time's up" screen).
-- **Default timer**: after the TV has been fully powered off (not just standby), the default timer starts by itself. A timer already running, or a "Time's up" lock, is left alone.
+- **Default timer and greeting**: after the TV has been fully powered off (not just standby), the TV says "Assalamualaikum" with a 3, 2, 1 countdown and tells how long the child can watch now and how much is left today. Then the default timer starts by itself, capped by what is left of the daily limit. A timer already running, or a "Time to rest" lock, is left alone.
+- **Daily limit** (30 min, 1, 2, 3, 5 hours): time granted by timers, extra time and breaks is counted per day. A parent may always add more; only the start-up timer is capped.
+- **Time to rest** has no dismiss button: it ends when a parent adds time (+10, +15, +30 or custom), takes a break, or unlocks.
+- **Unlock** (top right on the phone, needs the 4-digit parental code shared by all parents of the TV): stops the timer, ignores the daily limit and turns Sticky off, so the TV works normally. **Lock** puts everything back, with no code.
+- **Message board**: a reward (name or everyone, 10, 20 or 50 points) shows a congratulation with applause or cheering and confetti; a general message shows silently. Names are saved on the TV. No points are stored.
 - These buttons exist only for pages shown inside the app, and only for the KidsMode site, never for other sites such as YouTube.
 
 ## Set it up (no computer needed)
