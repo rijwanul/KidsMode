@@ -79,3 +79,6 @@ button:disabled { opacity: .45; cursor: default; }
 .nmsg { text-align: center; min-height: 1.3em; margin: 10px 0 0; color: var(--mute); }
 .nmsg.ok { color: var(--ok); } .nmsg.bad { color: var(--bad); }
 .nnote { background: #e8f0ff; color: var(--accent); border-radius: 12px; padding: 8px 12px; margin-top: 10px; font-size: .9rem; }
+.link.inline { display: inline; padding: 0 4px; font-size: inherit; }
+.idlenote { margin-top: 6px; }
+.chip:disabled { opacity: .5; }

@@ -47,6 +47,7 @@ function paintSel(el, value) {
 function setSelect(el, value) { if (document.activeElement !== el && el.value !== String(value)) el.value = String(value); }
 
 // ---- drawing ---------------------------------------------------------------------------------
+let untilErrUntil = 0;
 function render() {
   const online = room.tv && connState === 'open';
   $('tvPill').textContent = connState !== 'open' ? (connState === 'connecting' ? 'Connecting...' : 'Reconnecting...') : room.tv ? 'TV online' : 'TV offline';
@@ -83,6 +84,22 @@ function render() {
   clock.classList.toggle('up', unlocked || timesUp);
   $('daily').textContent = !s ? '' : offline ? (s.dailySec ? 'Last reported: ' + brief(s.remainingSec) + ' left of ' + brief(s.dailySec) : 'Last reported: no daily limit') : unlocked ? 'No limits while unlocked' : s.dailySec ? 'Today: ' + brief(s.remainingSec) + ' left of ' + brief(s.dailySec) : 'No daily limit';
   $('startRow').classList.toggle('hide', running || timesUp);
+  $('untilBtn').classList.toggle('hide', unlocked);
+  $('unlockFullBtn').classList.toggle('hide', unlocked);
+  const noLimit = !!(s && !s.dailySec);
+  $('untilBtn').disabled = !online || noLimit;
+  $('untilHint').classList.toggle('hide', !(noLimit && !running && !timesUp && !unlocked) && Date.now() > untilErrUntil);
+  if (noLimit) $('untilHint').textContent = 'Set a daily limit first to use "Until daily limit".';
+  $('changeLimit').classList.toggle('hide', !s || unlocked || setupNow);
+  // what the card says when nothing is running
+  const stuck = !!(s && s.sticky !== false && !s.idleFree);
+  $('idleNote').textContent = !s || offline ? '' : running && s.timer.free ? 'Free use until the daily limit. The TV shows no countdown.'
+    : !running && !unlocked && !timesUp && !setupNow ? (stuck ? 'The screen is stuck now. Set a timer to release it.' : 'The TV is free to use.') : '';
+  $('idleNote').classList.toggle('hide', !$('idleNote').textContent);
+  $('cancelBtn').classList.toggle('hide', !!(s && s.sticky !== false)); // with Sticky on a timer can only be stopped, not cancelled
+  const nodef = !!(timesUp && s && !s.defaultSec);
+  $('noDefault').classList.toggle('hide', !nodef);
+  $('newSessionBtn').disabled = !online || nodef;
   $('plusRow').classList.toggle('hide', !(running || timesUp));
   $('customStart').classList.toggle('hide', running || timesUp);
   $('customAdd').classList.toggle('hide', !(running || timesUp));
@@ -92,8 +109,9 @@ function render() {
   $('offBanner').classList.toggle('hide', !offline);
   if (stale && !staleSent) { staleSent = true; send({ t: 'reload' }); } // a new TV page reloads itself
   $('lockedRow').classList.toggle('hide', !timesUp);
-  $('offHint').classList.toggle('hide', !(timesUp && s && s.offOk));
-  $('allowOffBtn').classList.toggle('hide', !!(s && s.offOk));
+  const freshOn = !!(s && s.fresh && s.fresh.on);
+  $('offHint').classList.toggle('hide', !(timesUp && s && s.offOk && !freshOn));
+  $('allowOffBtn').classList.toggle('hide', !!(s && (s.offOk || freshOn))); // with a fresh start after a break, the allowance is not needed
   $('setupDoneRow').classList.toggle('hide', !setupNow);
 
   // nudge
@@ -104,6 +122,7 @@ function render() {
   if (s) fillNames(s.names || []);
 
   // settings
+  if (s && s.fresh) { if (document.activeElement !== $('freshOn')) $('freshOn').checked = !!s.fresh.on; paintSel($('freshSelect'), s.fresh.afterSec); $('freshFields').classList.toggle('hide', !s.fresh.on); }
   if (s) { paintSel($('defSelect'), s.defaultSec || 0); paintSel($('daySelect'), s.dailySec || 0); setSelect($('idleSelect2'), s.idleFree ? 'free' : 'locked'); }
   $('stickyRow').classList.toggle('hide', !(s && s.app));
   $('releaseP').classList.toggle('hide', !(s && s.app));
@@ -225,6 +244,8 @@ $('pinInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('pin
 const waitText = (r) => 'Too many tries. Wait ' + r.wait + ' seconds.';
 function onReply(r) {
   if (r.cmd === 'nudge') { nudgeReply(r); return; }
+  if (r.cmd === 'ping') { clearTimeout(pingTimer); $('pingMsg').textContent = 'The TV received the ping.'; return; }
+  if (r.cmd === 'untilLimit') { $('untilHint').textContent = r.err === 'used' ? 'Today\'s daily limit is already used up.' : 'Set a daily limit first to use "Until daily limit".'; $('untilHint').classList.remove('hide'); untilErrUntil = Date.now() + 6000; return; }
   if (r.cmd === 'unlock') {
     if (r.ok) closePin();
     else $('pinErr').textContent = r.err === 'wait' ? waitText(r) : r.err === 'nopin' ? 'No code is set yet.' : 'Wrong code.' + (r.left ? ' ' + r.left + ' tries left.' : '');
@@ -261,6 +282,18 @@ $('customAdd').onclick = () => { const t = secsFrom('minInput', 'secInput'); if 
 $('cancelBtn').onclick = () => send({ t: 'timer', op: 'cancel' });
 $('stopNowBtn').onclick = () => { if (confirm('End screen time on the TV now?')) send({ t: 'timer', op: 'stopnow' }); };
 $('newSessionBtn').onclick = () => send({ t: 'newsession' });
+$('untilBtn').onclick = () => send({ t: 'timer', op: 'untilLimit' });
+$('unlockFullBtn').onclick = () => $('lockBtn').click();
+const toSettings = (id) => { view = 'settings'; render(); window.scrollTo(0, 0); setTimeout(() => $(id).focus(), 50); };
+$('changeLimit').onclick = () => toSettings('daySelect');
+$('setDefaultBtn').onclick = () => toSettings('defSelect');
+let pingTimer = 0;
+$('pingBtn').onclick = () => {
+  clearTimeout(pingTimer);
+  if (!send({ t: 'board', kind: 'ping' })) { $('pingMsg').textContent = 'The TV is not connected.'; return; }
+  $('pingMsg').textContent = 'Ping sent...';
+  pingTimer = setTimeout(() => { $('pingMsg').textContent = 'No answer from the TV in 4 seconds. Its page may be old or asleep.'; }, 4000);
+};
 $('allowOffBtn').onclick = () => send({ t: 'allowoff', on: true });
 $('setupFinish').onclick = () => send({ t: 'config', done: true });
 $('settingsBtn').onclick = () => { view = 'settings'; render(); window.scrollTo(0, 0); };
@@ -285,6 +318,8 @@ function customPicker(sel, row, minId, secId, setBtn, key, maxSec, what) {
   };
 }
 customPicker('defSelect', 'defCustom', 'defMin', 'defSec', 'defSet', 'defaultSec', 480 * 60, 'The default timer');
+customPicker('freshSelect', 'freshCustom', 'freshMin', 'freshSecIn', 'freshSet', 'freshSec', 172800, 'The break');
+$('freshOn').onchange = () => send({ t: 'config', freshOn: $('freshOn').checked });
 customPicker('daySelect', 'dayCustom', 'dayMin', 'daySec', 'daySet', 'dailySec', 86400, 'The daily limit');
 $('idleSelect2').onchange = () => send({ t: 'config', idleFree: $('idleSelect2').value === 'free' });
 $('stickyBox').onchange = () => {

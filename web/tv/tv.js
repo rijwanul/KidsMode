@@ -202,7 +202,7 @@ for (const type of ['keydown', 'keyup', 'keypress']) {
 }
 function renderBadge(s) {
   const ht = $('homeTimer');
-  if (s.screen === 'home' && s.timer) { ht.textContent = 'Time left: ' + clockText(s.timer.leftMs); ht.classList.remove('hide'); }
+  if (s.screen === 'home' && s.timer && !s.timer.free) { ht.textContent = 'Time left: ' + clockText(s.timer.leftMs); ht.classList.remove('hide'); }
   else ht.classList.add('hide');
 }
 
@@ -270,10 +270,25 @@ if (isBoot) {
   const plan = controller.bootPlan();
   if (plan && !plan.rest) greet(plan, () => controller.bootStart()); else controller.bootStart();
 }
+// standby (the remote's power button): the Android app reports the screen going off and on (window.kmScreen). Without that (a browser, or an
+// older app) a long gap between two ticks of this page is taken as standby. Standby counts toward a running timer; a long enough one starts fresh.
+function afterBreak(offMs) {
+  if (!controller.afterBreak(offMs)) return;
+  const plan = controller.bootPlan();
+  if (plan && !plan.rest) greet(plan, () => controller.bootStart()); else controller.bootStart();
+}
+let screenOffAt = 0, appReports = false, lastBeat = Date.now();
+window.kmScreen = (state, offMs) => {
+  appReports = true;
+  if (state === 'off') screenOffAt = Date.now();
+  else { const off = offMs > 0 ? offMs : screenOffAt ? Date.now() - screenOffAt : 0; screenOffAt = 0; lastBeat = Date.now(); if (off > 0) afterBreak(off); }
+};
 document.addEventListener('visibilitychange', () => controller.tick());
 render(controller.snapshot()); // after a restart: show time's up again if it is still on
 start();
 setInterval(() => {
+  const beat = Date.now(), gap = beat - lastBeat; lastBeat = beat;
+  if (!appReports && gap > 20000) afterBreak(gap); // this page was frozen (standby)
   controller.tick();
   const snap = controller.snapshot();
   renderBadge(snap);

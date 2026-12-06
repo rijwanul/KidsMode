@@ -19,6 +19,7 @@ const FX = ['none', 'confetti', 'balloons', 'cakes', 'emoji'];
 const cleanEmojis = (v) => String(v ?? '').split(',').map((x) => x.trim()).filter((x) => x && x.length <= 8).slice(0, 8);
 const MAX_NAMES = 20, NAME_LEN = 16, MSG_LEN = 140;
 // Nudge Time: a reminder window that comes back every `everySec` for `forSec` seconds, for `durSec` in all (meal times and the like)
+const PING_TEXT = 'Assalamualaikum, this is a test ping. It is working!';
 const NUDGE_MSG = 'Time to eat. Please come to the table.', NUDGE_MSG_LEN = 120;
 const NUDGE_DEFAULT = { everySec: 300, forSec: 15, msg: NUDGE_MSG, durSec: 1800 };
 const inRange = (v, lo, hi) => { const n = Math.round(Number(v)); return Number.isFinite(n) && n >= lo && n <= hi ? n : null; };
@@ -60,10 +61,12 @@ export function createController({
     sticky: ss.sticky !== false, // on unless a parent turned it off
     idleFree: !!ss.idleFree, // with no timer running: false = KidsMode stays in front (locked), true = the kids may use the TV
     names: Array.isArray(ss.names) ? ss.names.map(cleanName).filter(Boolean).slice(0, MAX_NAMES) : [],
+    // fresh start after a break (power-off at the wall or standby): after this many seconds off, a new default session begins
+    fresh: { on: ss.fresh ? ss.fresh.on !== false : true, afterSec: ss.fresh && Number.isFinite(Number(ss.fresh.afterSec)) ? Math.min(Math.max(0, Math.round(Number(ss.fresh.afterSec))), 86400 * 2) : 600 },
     nudge: cleanNudge(ss.nudge || {}).values || { ...NUDGE_DEFAULT },
     pin: ss.pin && typeof ss.pin.salt === 'string' && typeof ss.pin.hash === 'string' ? { salt: ss.pin.salt, hash: ss.pin.hash } : null,
   };
-  const pair = (o) => (o && Number(o.endsAt) > 0 ? { endsAt: Number(o.endsAt), totalMs: Number(o.totalMs) || 0 } : null);
+  const pair = (o) => (o && Number(o.endsAt) > 0 ? { endsAt: Number(o.endsAt), totalMs: Number(o.totalMs) || 0, free: o.free === true } : null);
   let timer = pair(saved.timer);
   let usage = saved.usage && typeof saved.usage.day === 'string' ? { day: saved.usage.day, usedMs: Math.max(0, Number(saved.usage.usedMs) || 0) } : { day: dayKey(), usedMs: 0 };
   // a running nudge period: {endsAt, nextAt, showUntil}. A power-off at the wall (boot) cancels it.
@@ -77,8 +80,15 @@ export function createController({
   let lastAway = null; // what the Android app was last told about stepping aside
   let lastSticky = null;
   let fails = 0, lockedUntil = 0; // wrong parental codes in a row
-  if (boot && timer && saved.seenAt) { // a power-off: the time spent off does not count, the timer resumes with what it had left
-    timer.endsAt = now() + Math.max(0, timer.endsAt - Number(saved.seenAt));
+  if (boot && saved.seenAt) {
+    const seen = Number(saved.seenAt), off = now() - seen;
+    if (settings.ready && !unlocked && settings.fresh.on && off >= settings.fresh.afterSec * 1000) {
+      // off for long enough: a new session. What the old timer had left is given back to the day; even "Time to rest" is cleared.
+      if (timer) usage.usedMs = Math.max(0, usage.usedMs - Math.max(0, timer.endsAt - seen));
+      timer = null; timesUp = false; offOk = false;
+    } else if (timer) { // a short power-off: the time spent off does not count, the timer resumes with what it had left
+      timer.endsAt = now() + Math.max(0, timer.endsAt - seen);
+    }
   }
   checkClocks(); // the timer may have run out (page reloaded without a power-off)
 
@@ -117,7 +127,7 @@ export function createController({
     const rem = remainingMs();
     return {
       t: 'state',
-      v: 7,
+      v: 8,
       screen: screen(),
       defaultSec: settings.defaultSec,
       dailySec: settings.dailySec,
@@ -134,7 +144,8 @@ export function createController({
         leftMs: nudgeRun ? Math.max(0, nudgeRun.endsAt - now()) : null,
         showLeftMs: nudgeRun && nudgeRun.showUntil ? Math.max(0, nudgeRun.showUntil - now()) : null,
       },
-      timer: timer ? { leftMs: Math.max(0, timer.endsAt - now()), totalMs: timer.totalMs } : null,
+      fresh: { ...settings.fresh },
+      timer: timer ? { leftMs: Math.max(0, timer.endsAt - now()), totalMs: timer.totalMs, free: !!timer.free } : null,
       error,
       app: !!isApp(),
     };
@@ -142,8 +153,9 @@ export function createController({
   // when the Android app should step aside until (ms since epoch), or 0 to stay
   const FREE_STEP_MS = 3600000; // while the TV is free with no timer, the app is told to step aside one hour at a time
   function awayUntil() {
-    if (!settings.sticky) return 0;
     if (nudgeRun && nudgeRun.showUntil) return 0; // a nudge is on: KidsMode comes to the front
+    if (unlocked) return now() + FREE_STEP_MS; // unlocked: the TV is free, no KidsMode window in the way
+    if (!settings.sticky) return 0;
     if (timer) return timer.endsAt;
     const rem = remainingMs();
     if (settings.idleFree && !timesUp && !unlocked && !setup() && (rem === null || rem > 0)) return now() + FREE_STEP_MS; // free: no timer, not locked, day not used up
@@ -170,7 +182,7 @@ export function createController({
   }
   function startTimer(sec) {
     release(timer);
-    timer = { endsAt: now() + sec * 1000, totalMs: sec * 1000 };
+    timer = { endsAt: now() + sec * 1000, totalMs: sec * 1000, free: false };
     charge(sec * 1000);
     timesUp = false;
     offOk = false;
@@ -204,6 +216,8 @@ export function createController({
       if (typeof m.sticky === 'boolean' && m.sticky !== settings.sticky && !unlocked) { // while unlocked, Sticky stays off
         settings.sticky = m.sticky;
       }
+      if (typeof m.freshOn === 'boolean') settings.fresh.on = m.freshOn;
+      if (m.freshSec !== undefined) { const f = Math.round(Number(m.freshSec)); if (Number.isFinite(f) && f >= 0 && f <= 86400 * 2) settings.fresh.afterSec = f; }
       if (typeof m.removeName === 'string') settings.names = settings.names.filter((n) => n !== m.removeName);
     },
     // set or change the parental code (changing needs the old one)
@@ -252,7 +266,8 @@ export function createController({
     // a fresh timer after the time's up lock (the default length unless a length is given); it counts toward the day
     newsession(m) {
       if (!live()) return;
-      const sec = secOf(m) || settings.defaultSec || 1800;
+      const sec = secOf(m) || settings.defaultSec;
+      if (!sec) return reply('newsession', false, { err: 'nodefault' }); // no default time is set: the phone offers to set one
       startTimer(sec);
       reply('newsession', true);
     },
@@ -266,6 +281,13 @@ export function createController({
           if (timer) { timer.endsAt += sec * 1000; timer.totalMs += sec * 1000; charge(sec * 1000); } else startTimer(sec); // also resumes after time's up
           pendingEvent = { type: 'extended', sec };
           break;
+        case 'untilLimit': { // free use (no countdown on the TV) until the daily limit is used up
+          const r = remainingMs();
+          if (!settings.dailySec || r === null || r < 1000) { reply('untilLimit', false, { err: settings.dailySec ? 'used' : 'nolimit' }); break; }
+          startTimer(Math.floor(r / 1000));
+          timer.free = true;
+          break;
+        }
         case 'cancel': release(timer); timer = null; break;
         case 'stopnow': release(timer); timer = null; timesUp = true; offOk = false; break;
       }
@@ -301,6 +323,9 @@ export function createController({
         if (!name || !POINTS.includes(Number(m.points))) return;
         if (name !== 'All' && !settings.names.includes(name) && settings.names.length < MAX_NAMES) settings.names.push(name);
         pendingEvent = { type: 'reward', name, points: Number(m.points), keep: m.keep === true };
+      } else if (m.kind === 'ping') { // a test message; the TV answers so the phone knows it arrived
+        pendingEvent = { type: 'general', text: PING_TEXT, keep: false, random: false, effect: 'none', emojis: [] };
+        reply('ping', true);
       } else if (m.kind === 'general') {
         const text = String(m.text ?? '').trim().slice(0, MSG_LEN);
         if (text) {
@@ -350,6 +375,15 @@ export function createController({
       if (!plan) { timesUp = false; publish(); return false; }
       if (plan.rest) { timesUp = true; publish(); return true; }
       startTimer(plan.sessionSec);
+      publish();
+      return true;
+    },
+    // the screen came back after standby of `offMs`: standby counted toward a running timer; after a long enough break a new session begins.
+    // Returns true when the page should greet and start the default timer (like after a power-off).
+    afterBreak(offMs) {
+      checkClocks();
+      if (setup() || unlocked || !settings.fresh.on || offMs < settings.fresh.afterSec * 1000) { publish(); return false; }
+      release(timer); timer = null; timesUp = false; offOk = false; nudgeRun = null;
       publish();
       return true;
     },

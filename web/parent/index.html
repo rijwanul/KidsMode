@@ -29,13 +29,16 @@
 
     <section id="timerCard" class="card center">
       <div id="clock" class="clock">No timer</div>
-      <div id="daily" class="muted small"></div>
+      <div class="muted small"><span id="daily"></span> <button id="changeLimit" class="link inline">Change limit</button></div>
+      <div id="idleNote" class="muted small idlenote hide"></div>
       <div id="nudgeNote" class="nnote hide"></div>
       <div class="tools">
         <div class="row" id="startRow">
           <button class="chip" data-start="900">15 min</button><button class="chip" data-start="1800">30 min</button>
           <button class="chip" data-start="2700">45 min</button><button class="chip" data-start="3600">60 min</button>
+          <button id="untilBtn" class="chip">Until daily limit</button><button id="unlockFullBtn" class="chip">Unlock fully</button>
         </div>
+        <p id="untilHint" class="muted small hide">Set a daily limit first to use "Until daily limit".</p>
         <div class="row hide" id="plusRow">
           <button class="chip plus" data-extend="600">+10</button><button class="chip plus" data-extend="900">+15</button><button class="chip plus" data-extend="1800">+30</button>
         </div>
@@ -43,6 +46,7 @@
           <button id="newSessionBtn" class="primary wide"><i data-lucide="play"></i> Start a New Session</button>
           <button id="allowOffBtn" class="chip"><i data-lucide="power"></i> Ok, Allow power off</button>
         </div>
+        <p id="noDefault" class="err hide">No default time is set, so a new session cannot start. <button id="setDefaultBtn" class="link inline">Set the default time</button></p>
         <p id="offHint" class="muted small hide">The kids may switch the TV off. It will start fresh with the default timer next time.</p>
         <div class="row"><button id="customToggle" class="link">Custom time</button></div>
         <div id="customRow" class="row hide">
@@ -51,7 +55,7 @@
           <button id="customStart" class="chip">Start</button><button id="customAdd" class="chip">Add</button>
         </div>
         <div class="row" id="timerOps">
-          <button id="cancelBtn" class="link">Cancel timer</button><button id="stopNowBtn" class="link danger">Stop now</button>
+          <button id="cancelBtn" class="link">Cancel timer</button><button id="stopNowBtn" class="link danger">Stop TV now</button>
         </div>
       </div>
       <button id="settingsBtn" class="round" aria-label="Settings"><i data-lucide="settings"></i></button>
@@ -78,6 +82,8 @@
       <label class="opt"><input id="keepBox" type="checkbox"> <span><b>Keep open</b>: stays on the TV until a remote button is pressed (at most 1 hour)</span></label>
       <p id="boardMsg" class="muted small"></p>
       <button id="sendBtn" class="primary wide"><i data-lucide="send"></i> Send to TV</button>
+      <button id="pingBtn" class="chip wide-chip"><i data-lucide="radio"></i> Send test ping</button>
+      <p id="pingMsg" class="muted small center" role="status"></p>
     </section>
 
     <section id="nudgeCard" class="card">
@@ -133,6 +139,23 @@
       <select id="idleSelect2" class="field">
         <option value="locked">Keep the TV locked to KidsMode</option><option value="free">Let the kids use the TV freely</option>
       </select>
+      <div class="nhead" style="margin-top:18px">
+        <div><label class="lbl" style="margin:0">Fresh start after a break</label><div class="muted small">If the TV was off (switched off or in standby) for at least the time below, the next turn-on starts a new default session, even after "Time to rest". Standby counts toward a running timer. Set a daily limit so this cannot be used to get extra time.</div></div>
+        <label class="sw" aria-label="Fresh start after a break"><input id="freshOn" type="checkbox"><i></i></label>
+      </div>
+      <div id="freshFields">
+        <label class="lbl" for="freshSelect">Fresh session if the TV was off for at least</label>
+        <select id="freshSelect" class="field">
+          <option value="0">0 minutes (always fresh)</option><option value="600">10 minutes</option><option value="900">15 minutes</option><option value="1800">30 minutes</option>
+          <option value="3600">1 hour</option><option value="7200">2 hours</option><option value="18000">5 hours</option>
+          <option value="custom">Custom...</option>
+        </select>
+        <div id="freshCustom" class="row hide">
+          <input id="freshMin" class="num" type="number" min="0" max="2880" inputmode="numeric" placeholder="min" aria-label="Break minutes">
+          <input id="freshSecIn" class="num" type="number" min="0" max="59" inputmode="numeric" placeholder="sec" aria-label="Break seconds">
+          <button id="freshSet" class="chip">Set</button>
+        </div>
+      </div>
       <p class="muted small">Locked: the kids see KidsMode until a parent starts a timer. Free: the TV works normally between timers. Time's up and a used-up daily limit always lock it. Needs Sticky on.</p>
       <div id="stickyRow" class="hide">
         <label class="opt"><input id="stickyBox" type="checkbox"> <span><b>Sticky</b>: keep the TV locked to KidsMode</span></label>
