@@ -24,6 +24,8 @@
   <button id="userBtn" class="userbtn" aria-label="Account"><i data-lucide="user-round"></i></button>
 
   <main id="mainView">
+    <div id="staleBanner" class="banner hide" role="alert"><b>The TV page is out of date.</b> Close and reopen the KidsMode app on the TV (it also updates itself within a few minutes).</div>
+
     <section id="timerCard" class="card center">
       <div id="clock" class="clock">No timer</div>
       <div id="daily" class="muted small"></div>
@@ -118,6 +120,8 @@
       <h2><i data-lucide="tv"></i> This TV</h2>
       <p class="muted small">Code <b id="codeShown"></b> <span id="parentsPill" class="pill"></span></p>
       <p id="meta" class="muted small"></p>
+      <div class="row left"><button id="newPairBtn" class="chip"><i data-lucide="refresh-cw"></i> New pair code</button></div>
+      <p id="newPairMsg" class="muted small" role="status">Makes a new code for this TV. The old code stops working; your phones follow by themselves.</p>
       <label class="lbl" for="newCode">Connect to a different TV</label>
       <input id="newCode" class="field" maxlength="8" autocomplete="off" autocapitalize="characters" placeholder="New TV code" aria-label="New TV code">
       <input id="newCodePin" class="field hide" type="password" inputmode="numeric" maxlength="4" placeholder="That TV's parental code" aria-label="Parental code of the new TV">

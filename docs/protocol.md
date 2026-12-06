@@ -33,6 +33,8 @@ The TV's latest `{"t":"state",...}` is stored and sent to each phone that joins.
 | `{"t":"config","done":true}` | finish the first-run setup (the TV remote does this too) |
 | `{"t":"allowoff","on":true}` | only while "Time to rest" is shown: the kids may switch the TV off. The next power-on is a fresh start with the default timer (greeting included). `on:false` withdraws it |
 | `{"t":"newsession"}` / `{"t":"newsession","sec":900}` | after the lock: start a new timer (default timer, or 30 min if none is set); counts toward the day |
+| `{"t":"newcode","pin":"1234"}` | the TV makes a new pairing code (needs the parental code if one is set). Answered with `{"t":"reply","cmd":"newcode","ok":true,"code":"ABC234"}` to every phone; the TV moves to the new room about 0.4 s later, the phones follow. Accounts are moved with `POST /km/auth/recode` (all accounts of the TV) |
+| `{"t":"reload"}` | reload the TV page (a phone sends it when the TV page is out of date) |
 | `{"t":"verify","pin":"1234"}` | only checks the parental code (used by the phone's idle lock); answered with a `reply` |
 | `{"t":"config","defaultSec":1800}` | default timer that starts after the TV has been fully powered off (`0` = none) |
 | `{"t":"config","dailySec":7200}` | daily limit in seconds (`0` = none). Time granted by timers is added up per day (local midnight) and given back if cut short |
@@ -47,7 +49,7 @@ The TV's latest `{"t":"state",...}` is stored and sent to each phone that joins.
 **TV to phones**
 
 ```json
-{"t":"state","screen":"setup|home|timesup","defaultSec":0,"dailySec":7200,"remainingSec":5400,"sticky":true,"unlocked":false,"pinSet":true,"names":["Aisha"],"offOk":false,
+{"t":"state","v":3,"screen":"setup|home|timesup","defaultSec":0,"dailySec":7200,"remainingSec":5400,"sticky":true,"unlocked":false,"pinSet":true,"names":["Aisha"],"offOk":false,
  "timer":{"leftMs":1800000,"totalMs":1800000}|null,"error":null,"app":true}
 ```
 
@@ -79,3 +81,7 @@ The app loads the TV page with `?boot=<number of TV starts>` (Android 7+). A num
 ## Accounts (optional)
 
 A TV that has accounts keeps its pairing for 30 days (renewed whenever the TV connects; the TV reconnects every 6 hours). Phones then join with a login: `new WebSocket(url + '&u=<username>', ['km.v1', 'tok.<token>'])`. The TV sends `{"t":"auth","salt","hash"}` (its parental code hash, never relayed) so the server can check the parental code when an account is created or removed. HTTP endpoints under `/km/auth/`: `register`, `login`, `logout`, `remove`, `list` (see the project README in generalCloudflare). Up to 8 accounts per TV, one TV per account. No email and no password reset: create a new account with the TV code and parental code.
+
+## Versions
+
+The state carries `v`, the version of the TV page. The phone knows the version it needs (`APP_V` in `web/shared/km.js`); if `v` is missing or lower it shows "The TV page is out of date" and sends `reload`. The TV page also checks `web/version.json` after start and every 10 minutes and reloads itself when the file shows a higher number than its own `APP_V`. **Bump `APP_V` and `version.json` together whenever the TV page and phone page must change together.**
