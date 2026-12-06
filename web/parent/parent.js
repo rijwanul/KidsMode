@@ -1,12 +1,10 @@
 import { normalizeCode, validCode, formatCode, store, connect, authCall, timeLeft, clockText, brief } from '../shared/km.js';
-import { parseVideoId, describeError, checkEmbeddable } from '../shared/yt.js';
 
 const $ = (id) => document.getElementById(id);
 const icons = () => { if (window.lucide) window.lucide.createIcons(); };
 let conn = null, room = { tv: false, parents: 0, expiresAt: null };
 let st = null; // the TV's latest state, with the time we received it
 let connState = 'connecting';
-let bannerKey = null;
 let view = 'main'; // 'main' | 'settings'
 let kind = 'reward';
 let pendingUnlock = null; // a code typed in the unlock window, kept while we create the parental code first
@@ -26,20 +24,11 @@ const send = (m) => conn && conn.send(m);
 
 // ---- small helpers ---------------------------------------------------------------------------
 const leftMs = () => (st && st.timer ? Math.max(0, st.timer.leftMs - (performance.now() - st.rx)) : 0);
-const breakLeftMs = () => (st && st.brk ? Math.max(0, st.brk.leftMs - (performance.now() - st.rx)) : 0);
 const secsFrom = (minId, secId) => (parseInt($(minId).value, 10) || 0) * 60 + (parseInt($(secId).value, 10) || 0);
 function setIcon(el, name, label) { // swaps a Lucide icon only when it changes, so nothing flickers each second
   if (el.dataset.icon === name) return;
   el.dataset.icon = name;
   el.innerHTML = '<i data-lucide="' + name + '"></i>' + (label ? ' ' + label : '');
-  icons();
-}
-let pauseShown = null;
-function setPause(paused) {
-  paused = !!paused;
-  if (paused === pauseShown) return;
-  pauseShown = paused;
-  $('pauseLbl').innerHTML = '<i data-lucide="' + (paused ? 'play' : 'pause') + '"></i> ' + (paused ? 'Resume' : 'Pause');
   icons();
 }
 function setSelect(el, value) { if (document.activeElement !== el && el.value !== String(value)) el.value = String(value); }
@@ -78,32 +67,22 @@ function render() {
   const clock = $('clock');
   clock.textContent = !s ? '-' : unlocked ? 'Unlocked' : timesUp ? 'Time to rest' : running ? clockText(leftMs()) : 'No timer';
   clock.classList.toggle('up', unlocked || timesUp);
-  $('tmode').textContent = !s ? '' : s.mode === 'timer' ? 'Timer-only mode' : 'YouTube mode';
   $('daily').textContent = !s ? '' : unlocked ? 'No limits while unlocked' : s.dailySec ? 'Today: ' + brief(s.remainingSec) + ' left of ' + brief(s.dailySec) : 'No daily limit';
   $('startRow').classList.toggle('hide', running || timesUp);
   $('plusRow').classList.toggle('hide', !(running || timesUp));
   $('customStart').classList.toggle('hide', running || timesUp);
   $('customAdd').classList.toggle('hide', !(running || timesUp));
   $('timerOps').classList.toggle('hide', !running);
-  $('restRow').classList.toggle('hide', !(timesUp && s && s.app && s.sticky !== false));
+  $('lockedRow').classList.toggle('hide', !timesUp);
+  $('offHint').classList.toggle('hide', !(timesUp && s && s.offOk));
+  $('allowOffBtn').classList.toggle('hide', !!(s && s.offOk));
+  $('setupDoneRow').classList.toggle('hide', !setupNow);
 
-  // break
-  const canBreak = !!(s && s.app && s.sticky !== false && !setupNow);
-  $('breakCard').classList.toggle('hide', !canBreak);
-  const onBreak = !!(s && s.brk);
-  $('breakLeft').classList.toggle('hide', !onBreak);
-  $('endBreakBtn').classList.toggle('hide', !onBreak);
-  if (onBreak) $('breakLeft').textContent = 'On break: ' + clockText(breakLeftMs());
-
-  // video + board
-  $('videoCard').classList.toggle('hide', !!s && (setupNow || s.mode !== 'youtube'));
+  // board
   $('boardCard').classList.toggle('hide', setupNow);
-  $('now').textContent = !s ? (online ? 'Waiting for the TV...' : 'TV not connected') : s.video ? (s.paused ? 'Paused: ' : 'Playing: ') + (s.video.title || 'Video ' + s.video.id) : 'Nothing playing';
-  setPause(s && s.paused);
   if (s) fillNames(s.names || []);
 
   // settings
-  for (const b of document.querySelectorAll('#modeSeg button')) b.classList.toggle('on', !!s && b.dataset.mode === s.mode);
   if (s) { setSelect($('defSelect'), s.defaultSec || 0); setSelect($('daySelect'), s.dailySec || 0); }
   $('stickyRow').classList.toggle('hide', !(s && s.app));
   $('releaseP').classList.toggle('hide', !(s && s.app));
@@ -121,7 +100,6 @@ function render() {
     $('nameList').append(b);
   }
 
-  renderBanner(s, timesUp);
 }
 let namesKey = null;
 function fillNames(names) {
@@ -136,26 +114,6 @@ function fillNames(names) {
   add('__new', '+ Add new name...');
   if ([...sel.options].some((o) => o.value === cur)) sel.value = cur;
 }
-function renderBanner(s, timesUp) {
-  const banner = $('banner');
-  const key = s && s.error && !timesUp ? 'err:' + s.error.code + ':' + s.error.id : '';
-  if (key === bannerKey) return; // redraw only on change, so a tap is never lost to a refresh
-  bannerKey = key;
-  banner.className = 'banner' + (key ? '' : ' hide');
-  banner.innerHTML = '';
-  if (!key) return;
-  const b = document.createElement('b');
-  b.innerHTML = '<i data-lucide="triangle-alert"></i> ';
-  b.append(describeError(s.error.code));
-  banner.append(b);
-  if (s.error.id && /^\d+$/.test(String(s.error.code))) {
-    const a = document.createElement('a');
-    a.href = 'https://www.youtube.com/watch?v=' + encodeURIComponent(s.error.id); a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'Open on YouTube';
-    banner.append(a);
-  }
-  icons();
-}
-
 // ---- unlock / parental code --------------------------------------------------------------------
 function openPin(mode) { // 'unlock' | 'create'
   $('pinModal').dataset.mode = mode;
@@ -201,35 +159,16 @@ $('pinSave').onclick = () => {
 };
 
 // ---- actions ---------------------------------------------------------------------------------
-async function playVideo() {
-  const id = parseVideoId($('urlInput').value);
-  $('vmsg').textContent = '';
-  if (!id) { $('vmsg').textContent = 'That is not a YouTube video link.'; return; }
-  $('playBtn').disabled = true;
-  const info = await checkEmbeddable(id); // catches "owner blocks embedding" before the TV even tries
-  $('playBtn').disabled = false;
-  if (info.ok === false) {
-    $('vmsg').textContent = info.reason === 'noembed' ? describeError(101) : describeError(100);
-    return;
-  }
-  send({ t: 'play', id, title: info.title || '' });
-  $('urlInput').value = '';
-}
-$('playBtn').onclick = playVideo;
-$('urlInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') playVideo(); });
-$('pauseBtn').onclick = () => send({ t: st && st.paused ? 'resume' : 'pause' });
-$('stopBtn').onclick = () => send({ t: 'stop' });
-$('breakJump').onclick = () => $('breakCard').scrollIntoView({ behavior: 'smooth', block: 'center' });
 $('customToggle').onclick = () => $('customRow').classList.toggle('hide');
 $('customStart').onclick = () => { const t = secsFrom('minInput', 'secInput'); if (t >= 1) { send({ t: 'timer', op: 'start', sec: t }); $('minInput').value = ''; $('secInput').value = ''; } };
 $('customAdd').onclick = () => { const t = secsFrom('minInput', 'secInput'); if (t >= 1) { send({ t: 'timer', op: 'extend', sec: t }); $('minInput').value = ''; $('secInput').value = ''; } };
 $('cancelBtn').onclick = () => send({ t: 'timer', op: 'cancel' });
 $('stopNowBtn').onclick = () => { if (confirm('End screen time on the TV now?')) send({ t: 'timer', op: 'stopnow' }); };
-$('breakBtn').onclick = () => { const t = secsFrom('bMinInput', 'bSecInput'); if (t >= 1) { send({ t: 'break', sec: t }); $('bMinInput').value = ''; $('bSecInput').value = ''; } };
-$('endBreakBtn').onclick = () => send({ t: 'break', op: 'end' });
+$('newSessionBtn').onclick = () => send({ t: 'newsession' });
+$('allowOffBtn').onclick = () => send({ t: 'allowoff', on: true });
+$('setupFinish').onclick = () => send({ t: 'config', done: true });
 $('settingsBtn').onclick = () => { view = 'settings'; render(); window.scrollTo(0, 0); };
 $('backBtn').onclick = () => { view = 'main'; render(); };
-$('modeSeg').onclick = (e) => { const b = e.target.closest('button'); if (b) send({ t: 'config', mode: b.dataset.mode }); };
 $('defSelect').onchange = () => send({ t: 'config', defaultSec: +$('defSelect').value });
 $('daySelect').onchange = () => send({ t: 'config', dailySec: +$('daySelect').value });
 $('stickyBox').onchange = () => {
@@ -237,6 +176,25 @@ $('stickyBox').onchange = () => {
   send({ t: 'config', sticky: $('stickyBox').checked });
 };
 $('nameList').onclick = (e) => { const b = e.target.closest('button'); if (b && b.dataset.removeName) send({ t: 'config', removeName: b.dataset.removeName }); };
+// connect this phone to a different TV (or one whose parental code was reset). An account moves with it.
+$('newCode').addEventListener('input', () => { $('newCodePin').classList.toggle('hide', !account); });
+$('newCodeBtn').onclick = async () => {
+  const code = normalizeCode($('newCode').value);
+  $('newCodeMsg').textContent = '';
+  if (!validCode(code)) { $('newCodeMsg').textContent = 'The TV code is 6 letters and numbers, like K7M 2QX.'; return; }
+  if (!account) { view = 'main'; $('newCode').value = ''; join(code, true); return; }
+  const pin = $('newCodePin').value;
+  if (!/^\d{4}$/.test(pin)) { $('newCodePin').classList.remove('hide'); $('newCodeMsg').textContent = 'Enter the parental code of the new TV (4 digits).'; return; }
+  $('newCodeBtn').disabled = true;
+  const r = await authCall('relink', { username: account.username, token: account.token, code, pin });
+  $('newCodeBtn').disabled = false;
+  if (!r.ok) { $('newCodeMsg').textContent = authText(r); return; }
+  account = { ...account, code: r.code };
+  store.set('account', account);
+  $('newCode').value = ''; $('newCodePin').value = '';
+  view = 'main'; authTried = false;
+  join(r.code, true, { user: account.username, token: account.token });
+};
 $('forgetBtn').onclick = () => { view = 'main'; forget(''); };
 $('releaseLink').onclick = (e) => { e.preventDefault(); if (confirm('Remove the strict lock? The TV app will no longer be locked in.')) send({ t: 'kiosk', op: 'release' }); };
 $('kindSeg').onclick = (e) => {
@@ -268,7 +226,6 @@ $('app').addEventListener('click', (e) => {
   if (!b) return;
   if (b.dataset.start) send({ t: 'timer', op: 'start', sec: +b.dataset.start });
   else if (b.dataset.extend) send({ t: 'timer', op: 'extend', sec: +b.dataset.extend });
-  else if (b.dataset.break) send({ t: 'break', sec: +b.dataset.break });
 });
 
 // ---- idle lock: ask for the parental code again after the phone sat idle ----------------------

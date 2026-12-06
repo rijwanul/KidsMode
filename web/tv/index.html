@@ -5,12 +5,7 @@
 <main id="setup" class="hide">
   <img class="logo" src="../icon.svg" alt="">
   <h1>Welcome to KidsMode</h1>
-  <p>Choose how this TV works. You can also choose on your phone later.</p>
-  <h2 class="mid">Mode</h2>
-  <div class="row" id="modeRow">
-    <button data-mode="timer"><i data-lucide="timer"></i> Timer only</button>
-    <button data-mode="youtube"><i data-lucide="play"></i> YouTube</button>
-  </div>
+  <p>Choose the timer and daily limit. You can change them on your phone later.</p>
   <h2 class="mid">Default timer when the TV starts</h2>
   <div class="row" id="defRow">
     <button data-def="0">None</button><button data-def="30">30 sec</button><button data-def="300">5 min</button><button data-def="900">15 min</button><button data-def="1800">30 min</button>
@@ -28,7 +23,7 @@
     <button data-digit="6">6</button><button data-digit="7">7</button><button data-digit="8">8</button><button data-digit="9">9</button><button data-digit="0">0</button>
     <button data-clear="1"><i data-lucide="delete"></i> Clear</button>
   </div>
-  <div class="row"><button id="setupDone" disabled><i data-lucide="check"></i> Finish</button></div>
+  <div class="row"><button id="setupDone"><i data-lucide="check"></i> Finish</button></div>
   <p class="small">Use the arrow keys and OK on the remote.</p>
 </main>
 <main id="home">
@@ -40,13 +35,11 @@
     <div id="qr" class="qr" aria-label="QR code to open the parent page"></div>
   </div>
   <p><span id="status" class="pill">Connecting…</span></p>
-  <p id="modeNote"></p>
   <p id="ownedNote"></p>
   <p id="homeTimer" class="hide"></p>
   <p id="meta"></p>
   <ul id="log"></ul>
 </main>
-<div id="stage" class="stage hide"><div id="player"></div><div id="badge" class="badge hide"></div></div>
 <div id="greet" class="overlay hide">
   <img class="logo" src="../icon.svg" alt="">
   <h1>Assalamualaikum</h1>
@@ -59,6 +52,7 @@
   <img class="logo" src="../icon.svg" alt="">
   <h1>Time to rest</h1>
   <p>That's all for now. Jazakallahu Khairan.</p>
+  <p id="offNote" class="hide">You can switch off the TV now.</p>
   <div id="wmCode" class="wm" aria-hidden="true"></div>
 </div>
 <script src="../vendor/qrcode.js"></script>
