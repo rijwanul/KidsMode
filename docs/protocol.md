@@ -81,7 +81,9 @@ The app loads the TV page with `?boot=<number of TV starts>` (Android 7+). A num
 
 ## Accounts (optional)
 
-A TV that has accounts keeps its pairing for 30 days (renewed whenever the TV connects; the TV reconnects every 6 hours). Phones then join with a login: `new WebSocket(url + '&u=<username>', ['km.v1', 'tok.<token>'])`. The TV sends `{"t":"auth","salt","hash"}` (its parental code hash, never relayed) so the server can check the parental code when an account is created or removed. HTTP endpoints under `/km/auth/`: `register`, `login`, `logout`, `remove`, `list` (see the project README in generalCloudflare). Up to 8 accounts per TV, one TV per account. No email and no password reset: create a new account with the TV code and parental code.
+A TV that has accounts keeps its pairing for 30 days (renewed whenever the TV connects; the TV reconnects every 6 hours). Phones then join with a login: `new WebSocket(url + '&u=<username>', ['km.v1', 'tok.<token>'])`. The TV sends `{"t":"auth","salt","hash"}` (its parental code hash, never relayed) so the server can check the parental code when an account is created or removed. HTTP endpoints under `/km/auth/`: `register`, `login`, `logout`, `remove`, `list`, `pin` (checks the parental code without the TV: `{code, pin}` -> `{ok:true}`, same 5-tries pause; the phone idle lock uses it while the TV is off) (see the project README in generalCloudflare).
+
+When the TV is offline the phone shows the last state the server kept, read-only: a "TV is off" banner, controls disabled, settings viewable but not changeable. Up to 8 accounts per TV, one TV per account. No email and no password reset: create a new account with the TV code and parental code.
 
 ## Versions
 

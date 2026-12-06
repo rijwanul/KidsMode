@@ -12,6 +12,8 @@ let account = store.get('account'); // {username, token, code} when logged in on
 let currentCode = null, authTried = false, registering = false, acctMode = 'login', removeTarget = null;
 const credsFor = (code) => (account && account.code === code ? { user: account.username, token: account.token } : {});
 
+// these only touch this phone or the account, so they work while the TV is off
+const LOCAL_CONTROLS = ['settingsBtn', 'idleSelect', 'newCode', 'newCodePin', 'newCodeBtn'];
 function show(paired) { $('join').classList.toggle('hide', paired); $('app').classList.toggle('hide', !paired); }
 function forget(message) {
   if (conn) conn.close();
@@ -52,11 +54,12 @@ function render() {
   $('parentsPill').textContent = room.parents + (room.parents === 1 ? ' parent' : ' parents');
   if (room.expiresAt) $('meta').textContent = 'Paired for another ' + timeLeft(room.expiresAt - Date.now());
   for (const b of document.querySelectorAll('#app button, #app select, #app input:not(#pinInput)')) {
-    if (b.closest('#pinModal') || b.closest('#gateModal') || b.id === 'backBtn' || b.id === 'forgetBtn' || b.id === 'userBtn') continue;
+    if (b.closest('#pinModal') || b.closest('#gateModal') || b.id === 'backBtn' || b.id === 'forgetBtn' || b.id === 'userBtn' || LOCAL_CONTROLS.includes(b.id)) continue;
     b.disabled = !online;
   }
 
-  const s = online ? st : null;
+  const s = st; // while the TV is off this is what it last reported (read-only: every control is disabled)
+  const offline = !online && !!st;
   const setupNow = !!(s && s.screen === 'setup');
   const unlocked = !!(s && s.unlocked);
   const timesUp = !!(s && s.screen === 'timesup');
@@ -76,9 +79,9 @@ function render() {
 
   // timer card
   const clock = $('clock');
-  clock.textContent = !s ? '-' : unlocked ? 'Unlocked' : timesUp ? 'Time to rest' : running ? clockText(leftMs()) : 'No timer';
+  clock.textContent = !s ? '-' : offline ? 'TV is off' : unlocked ? 'Unlocked' : timesUp ? 'Time to rest' : running ? clockText(leftMs()) : 'No timer';
   clock.classList.toggle('up', unlocked || timesUp);
-  $('daily').textContent = !s ? '' : unlocked ? 'No limits while unlocked' : s.dailySec ? 'Today: ' + brief(s.remainingSec) + ' left of ' + brief(s.dailySec) : 'No daily limit';
+  $('daily').textContent = !s ? '' : offline ? (s.dailySec ? 'Last reported: ' + brief(s.remainingSec) + ' left of ' + brief(s.dailySec) : 'Last reported: no daily limit') : unlocked ? 'No limits while unlocked' : s.dailySec ? 'Today: ' + brief(s.remainingSec) + ' left of ' + brief(s.dailySec) : 'No daily limit';
   $('startRow').classList.toggle('hide', running || timesUp);
   $('plusRow').classList.toggle('hide', !(running || timesUp));
   $('customStart').classList.toggle('hide', running || timesUp);
@@ -86,6 +89,7 @@ function render() {
   $('timerOps').classList.toggle('hide', !running);
   const stale = !!(online && st && (st.v || 0) < APP_V);
   $('staleBanner').classList.toggle('hide', !stale);
+  $('offBanner').classList.toggle('hide', !offline);
   if (stale && !staleSent) { staleSent = true; send({ t: 'reload' }); } // a new TV page reloads itself
   $('lockedRow').classList.toggle('hide', !timesUp);
   $('offHint').classList.toggle('hide', !(timesUp && s && s.offOk));
@@ -318,10 +322,17 @@ function checkIdle() {
 }
 setInterval(checkIdle, 1000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) checkIdle(); });
-$('gateOk').onclick = () => {
+$('gateOk').onclick = async () => {
   const code = $('gateInput').value;
   if (!/^\d{4}$/.test(code)) { $('gateErr').textContent = 'The code is 4 digits.'; return; }
-  if (!send({ t: 'verify', pin: code })) $('gateErr').textContent = 'No connection to the TV. Try again.';
+  $('gateErr').textContent = '';
+  if (room.tv && connState === 'open' && send({ t: 'verify', pin: code })) return; // the TV checks it (answer: reply "verify")
+  // the TV is off (or not reachable): the server holds a copy of the code's hash and checks it
+  $('gateOk').disabled = true;
+  const r = await authCall('pin', { code: currentCode, pin: code });
+  $('gateOk').disabled = false;
+  if (r.ok) { gateOpen = false; $('gateModal').classList.add('hide'); touch(); }
+  else $('gateErr').textContent = r.error === 'wait' ? 'Too many tries. Wait ' + (r.wait || 60) + ' seconds.' : r.error === 'bad_pin' ? 'Wrong code.' : r.error === 'no_pin' ? 'This TV has no parental code yet.' : r.error === 'no_tv' ? 'This code is no longer active. Pair again.' : 'No connection. Try again.';
 };
 $('gateInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('gateOk').click(); });
 $('idleSelect').value = String(idleSec);
