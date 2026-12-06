@@ -62,24 +62,44 @@ export function celebrateSound(name, points) {
     say('Well done' + (name && name !== 'All' ? ', ' + name : ', everyone') + '! ' + (points ? points + ' points!' : ''));
   } catch { /* no sound on this device */ }
 }
-// confetti on a canvas for a few seconds; returns a function that stops it
-export function confetti(canvas, ms = 6000) {
+// Effects on a canvas: confetti, balloons (rise), cakes or your own emoji (fall). Runs for `ms`; returns a function that stops it.
+const EMOJI = { balloons: ['🎈'], cakes: ['🎂'] };
+export const EFFECTS = ['none', 'confetti', 'balloons', 'cakes', 'emoji'];
+export function effect(canvas, kind, ms = 6000, emojis = []) {
+  if (!EFFECTS.includes(kind) || kind === 'none') return () => {};
   const w = (canvas.width = canvas.clientWidth || window.innerWidth), h = (canvas.height = canvas.clientHeight || window.innerHeight);
   const ctx = canvas.getContext('2d');
   const colors = ['#ffc83d', '#fb7185', '#4ade80', '#60a5fa', '#c084fc', '#ffffff'];
-  const bits = Array.from({ length: 160 }, () => ({ x: Math.random() * w, y: -Math.random() * h, s: 6 + Math.random() * 8, vy: 2 + Math.random() * 4, vx: -1.5 + Math.random() * 3, r: Math.random() * 6, vr: -0.2 + Math.random() * 0.4, c: colors[Math.floor(Math.random() * colors.length)] }));
+  const glyphs = kind === 'emoji' ? (emojis.length ? emojis : ['⭐']) : EMOJI[kind];
+  const rising = kind === 'balloons';
+  const n = kind === 'confetti' ? 160 : 40;
+  const bits = Array.from({ length: n }, () => ({
+    x: Math.random() * w, y: rising ? h + Math.random() * h : -Math.random() * h,
+    s: kind === 'confetti' ? 6 + Math.random() * 8 : 40 + Math.random() * 50,
+    vy: (kind === 'confetti' ? 2 : 1.2) + Math.random() * (kind === 'confetti' ? 4 : 2.5), vx: -1.5 + Math.random() * 3,
+    r: Math.random() * 6, vr: -0.2 + Math.random() * 0.4, ph: Math.random() * 6,
+    c: colors[Math.floor(Math.random() * colors.length)], g: glyphs ? glyphs[Math.floor(Math.random() * glyphs.length)] : '',
+  }));
   let raf = 0, stopped = false;
   const end = performance.now() + ms;
   function frame(now) {
     if (stopped) return;
     ctx.clearRect(0, 0, w, h);
+    const live = now < end - 1200; // bits that leave the screen come back until the last moment
     for (const b of bits) {
-      b.x += b.vx; b.y += b.vy; b.r += b.vr;
-      if (b.y > h && now < end - 1200) { b.y = -10; b.x = Math.random() * w; }
-      ctx.save(); ctx.translate(b.x, b.y); ctx.rotate(b.r); ctx.fillStyle = b.c; ctx.fillRect(-b.s / 2, -b.s / 4, b.s, b.s / 2); ctx.restore();
+      b.ph += 0.03;
+      b.x += kind === 'confetti' ? b.vx : Math.sin(b.ph) * 1.2;
+      b.y += rising ? -b.vy : b.vy;
+      if (kind === 'confetti') b.r += b.vr;
+      if (rising ? b.y < -b.s : b.y > h + b.s) { if (live) { b.y = rising ? h + b.s : -b.s; b.x = Math.random() * w; } }
+      ctx.save(); ctx.translate(b.x, b.y);
+      if (kind === 'confetti') { ctx.rotate(b.r); ctx.fillStyle = b.c; ctx.fillRect(-b.s / 2, -b.s / 4, b.s, b.s / 2); }
+      else { ctx.font = Math.round(b.s) + 'px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(b.g, 0, 0); }
+      ctx.restore();
     }
     if (now < end) raf = requestAnimationFrame(frame); else ctx.clearRect(0, 0, w, h);
   }
   raf = requestAnimationFrame(frame);
   return () => { stopped = true; cancelAnimationFrame(raf); ctx.clearRect(0, 0, w, h); };
 }
+export const confetti = (canvas, ms) => effect(canvas, 'confetti', ms);

@@ -14,6 +14,9 @@ import { sha256 } from '../shared/sha256.js';
 
 export const MAX_SEC = 480 * 60;
 export const POINTS = [10, 20, 50];
+const FX = ['none', 'confetti', 'balloons', 'cakes', 'emoji'];
+// "🎉, ⭐" -> ['🎉','⭐'] (comma separated, at most 8, each at most 8 characters)
+const cleanEmojis = (v) => String(v ?? '').split(',').map((x) => x.trim()).filter((x) => x && x.length <= 8).slice(0, 8);
 const MAX_NAMES = 20, NAME_LEN = 16, MSG_LEN = 140;
 
 const clampSec = (v) => {
@@ -83,7 +86,7 @@ export function createController({
     const rem = remainingMs();
     return {
       t: 'state',
-      v: 4,
+      v: 5,
       screen: screen(),
       defaultSec: settings.defaultSec,
       dailySec: settings.dailySec,
@@ -153,7 +156,7 @@ export function createController({
     sync() {},
     kiosk(m) { if (isApp() && m.op === 'release') kiosk('release'); },
     config(m) {
-      if (m.done === true) settings.ready = true; // first-run setup is finished
+      if (m.done === true && !settings.ready) { settings.ready = true; pendingEvent = { type: 'setupdone' }; } // first-run setup is finished: the TV starts its default timer
       if (m.defaultSec !== undefined) settings.defaultSec = Number(m.defaultSec) === 0 ? 0 : clampSec(m.defaultSec) || settings.defaultSec;
       if (m.dailySec !== undefined) {
         const d = Math.round(Number(m.dailySec));
@@ -237,10 +240,13 @@ export function createController({
         const name = m.name === 'All' ? 'All' : cleanName(m.name);
         if (!name || !POINTS.includes(Number(m.points))) return;
         if (name !== 'All' && !settings.names.includes(name) && settings.names.length < MAX_NAMES) settings.names.push(name);
-        pendingEvent = { type: 'reward', name, points: Number(m.points) };
+        pendingEvent = { type: 'reward', name, points: Number(m.points), keep: m.keep === true };
       } else if (m.kind === 'general') {
         const text = String(m.text ?? '').trim().slice(0, MSG_LEN);
-        if (text) pendingEvent = { type: 'general', text };
+        if (text) {
+          const effect = FX.includes(m.effect) ? m.effect : 'none';
+          pendingEvent = { type: 'general', text, keep: m.keep === true, random: m.random === true, effect, emojis: effect === 'emoji' ? cleanEmojis(m.emojis) : [] };
+        }
       }
     },
   };

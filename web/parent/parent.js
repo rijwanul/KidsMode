@@ -277,17 +277,19 @@ $('kindSeg').onclick = (e) => {
   $('generalFields').classList.toggle('hide', kind !== 'general');
 };
 $('nameSel').onchange = () => { $('newName').classList.toggle('hide', $('nameSel').value !== '__new'); if ($('nameSel').value === '__new') $('newName').focus(); };
+$('fxSel').onchange = () => { $('emojiInput').classList.toggle('hide', $('fxSel').value !== 'emoji'); if ($('fxSel').value === 'emoji') $('emojiInput').focus(); };
 $('sendBtn').onclick = () => {
   $('boardMsg').textContent = '';
   if (kind === 'general') {
     const text = $('msgInput').value.trim();
     if (!text) { $('boardMsg').textContent = 'Type a message first.'; return; }
-    send({ t: 'board', kind: 'general', text });
+    const effect = $('fxSel').value;
+    send({ t: 'board', kind: 'general', text, keep: $('keepBox').checked, random: $('randBox').checked, effect, emojis: effect === 'emoji' ? $('emojiInput').value : '' });
     $('msgInput').value = '';
   } else {
     const name = $('nameSel').value === '__new' ? $('newName').value.trim() : $('nameSel').value;
     if (!name) { $('boardMsg').textContent = 'Choose or type a name.'; return; }
-    send({ t: 'board', kind: 'reward', name, points: +$('pointSel').value });
+    send({ t: 'board', kind: 'reward', name, points: +$('pointSel').value, keep: $('keepBox').checked });
     if ($('nameSel').value === '__new') { $('newName').value = ''; $('newName').classList.add('hide'); }
   }
   $('boardMsg').textContent = 'Sent.';

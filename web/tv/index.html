@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>KidsMode TV</title><link rel="icon" href="../icon.svg"><link rel="stylesheet" href="../shared/km.css"><link rel="stylesheet" href="../vendor/fonts.css"><script src="https://unpkg.com/lucide@1.88.0/dist/umd/lucide.min.js"></script></head>
+<title>KidsMode TV</title><link rel="icon" href="../icon.svg"><link rel="stylesheet" href="../shared/km.css"><link rel="stylesheet" href="../vendor/fonts.css"><link rel="modulepreload" href="tv.js"><link rel="modulepreload" href="controller.js"><link rel="modulepreload" href="fx.js"><link rel="modulepreload" href="../shared/km.js"><link rel="modulepreload" href="../shared/sha256.js"><script async src="https://unpkg.com/lucide@1.88.0/dist/umd/lucide.min.js" onload="window.dispatchEvent(new Event('lucide-ready'))"></script></head>
 <body class="tv">
 <main id="setup" class="hide">
   <img class="logo" src="../icon.svg" alt="">
@@ -46,7 +46,7 @@
   <p id="greetText"></p>
   <div id="greetCount" class="count"></div>
 </div>
-<div id="toast" class="overlay toast hide"><div id="toastText"></div></div>
+<div id="toast" class="overlay toast hide"><canvas id="toastFx"></canvas><div id="toastText"></div></div>
 <div id="reward" class="overlay reward hide"><canvas id="confetti"></canvas><div id="rewardText"><span id="rewardWho" class="who"></span><span id="rewardPts" class="pts"></span></div></div>
 <div id="timesup" class="timesup hide">
   <img class="logo" src="../icon.svg" alt="">

@@ -30,7 +30,7 @@ The TV's latest `{"t":"state",...}` is stored and sent to each phone that joins.
 | `{"t":"timer","op":"extend","sec":900}` | add time; also lifts time's up |
 | `{"t":"timer","op":"cancel"}` | remove the timer |
 | `{"t":"timer","op":"stopnow"}` | end screen time immediately (time's up) |
-| `{"t":"config","done":true}` | finish the first-run setup (the TV remote does this too) |
+| `{"t":"config","done":true}` | finish the first-run setup (the TV remote does this too). The TV then greets and starts the default timer, as after a power-off |
 | `{"t":"allowoff","on":true}` | only while "Time to rest" is shown: the kids may switch the TV off. The next power-on is a fresh start with the default timer (greeting included). `on:false` withdraws it |
 | `{"t":"newsession"}` / `{"t":"newsession","sec":900}` | after the lock: start a new timer (default timer, or 30 min if none is set); counts toward the day |
 | `{"t":"newcode","pin":"1234"}` | the TV makes a new pairing code (needs the parental code if one is set). Answered with `{"t":"reply","cmd":"newcode","ok":true,"code":"ABC234"}` to every phone; the TV moves to the new room about 0.4 s later, the phones follow. Accounts are moved with `POST /km/auth/recode` (all accounts of the TV) |
@@ -42,15 +42,15 @@ The TV's latest `{"t":"state",...}` is stored and sent to each phone that joins.
 | `{"t":"config","removeName":"Aisha"}` | forget a saved name |
 | `{"t":"pin","pin":"1234","old":"0000"}` | set the parental code (4 digits; changing needs `old`). Answered with a `reply` |
 | `{"t":"unlock","pin":"1234"}` / `{"t":"lock"}` | Unlock: no timer, no limit, Sticky off (needs the code; 5 wrong tries pause everyone for a minute). Lock: back to normal, Sticky on, no code needed |
-| `{"t":"board","kind":"reward","name":"Aisha","points":20}` | message board: reward (`name` or `All`, points 10/20/50, with sound and confetti on the TV) |
-| `{"t":"board","kind":"general","text":"Dinner time"}` | message board: plain message on the TV, no sound |
+| `{"t":"board","kind":"reward","name":"Aisha","points":20,"keep":true}` | message board: reward (`name` or `All`, points 10/20/50, with sound and confetti; its font and colour are random each time). `keep`: stays until a remote button is pressed (at most 1 hour) |
+| `{"t":"board","kind":"general","text":"Dinner time","keep":false,"random":false,"effect":"none","emojis":""}` | message board: plain message on the TV, no sound. `random`: random colour and font (Bengali fonts for Bengali-only text); `effect`: `none`, `confetti`, `balloons`, `cakes` or `emoji` (then `emojis` is a comma separated list, at most 8). Bengali-only text (Bengali letters, no English letters) is shown in Noto Serif Bengali |
 | `{"t":"config","sticky":false}` | Sticky on or off (default on). Off: no watchdog and no lock, the app can be closed or uninstalled |
 | `{"t":"kiosk","op":"release"}` | Android app only: hand back strict mode so the app can be uninstalled |
 
 **TV to phones**
 
 ```json
-{"t":"state","v":4,"screen":"setup|home|timesup","defaultSec":0,"dailySec":7200,"remainingSec":5400,"sticky":true,"unlocked":false,"pinSet":true,"names":["Aisha"],"offOk":false,
+{"t":"state","v":5,"screen":"setup|home|timesup","defaultSec":0,"dailySec":7200,"remainingSec":5400,"sticky":true,"unlocked":false,"pinSet":true,"names":["Aisha"],"offOk":false,
  "timer":{"leftMs":1800000,"totalMs":1800000}|null,"error":null,"app":true}
 ```
 
@@ -86,3 +86,7 @@ A TV that has accounts keeps its pairing for 30 days (renewed whenever the TV co
 ## Versions
 
 The state carries `v`, the version of the TV page. The phone knows the version it needs (`APP_V` in `web/shared/km.js`); if `v` is missing or lower it shows "The TV page is out of date" and sends `reload`. The TV page also checks `web/version.json` after start and every 10 minutes and reloads itself when the file shows a higher number than its own `APP_V`. **Bump `APP_V` and `version.json` together whenever the TV page and phone page must change together.**
+
+## Start-up speed
+
+Right after a power-on the TV's Wi-Fi often needs a while, and the page used to wait for it. The TV page now registers a service worker (`web/tv/sw.js`) that keeps a copy of the page: it asks the network first (3 seconds at most) and falls back to the copy, so the greeting and the default timer start without the network. The first visit must be online. The icon script no longer blocks the page, and the scripts are preloaded in parallel.

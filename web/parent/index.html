@@ -68,7 +68,12 @@
       <div id="generalFields" class="hide">
         <label class="lbl" for="msgInput">Message</label>
         <input id="msgInput" class="field" maxlength="140" placeholder="Shown on the TV, no sound" aria-label="Message">
+        <label class="opt"><input id="randBox" type="checkbox"> <span><b>Randomness</b>: a random colour and font (Bengali fonts for Bengali text)</span></label>
+        <label class="lbl" for="fxSel">Effect</label>
+        <select id="fxSel" class="field"><option value="none">None</option><option value="confetti">Confetti</option><option value="balloons">Balloons</option><option value="cakes">Cakes</option><option value="emoji">Custom emoji</option></select>
+        <input id="emojiInput" class="field hide" maxlength="60" placeholder="Emoji, comma separated: 🎉, ⭐" aria-label="Custom emoji">
       </div>
+      <label class="opt"><input id="keepBox" type="checkbox"> <span><b>Keep open</b>: stays on the TV until a remote button is pressed (at most 1 hour)</span></label>
       <p id="boardMsg" class="muted small"></p>
       <button id="sendBtn" class="primary wide"><i data-lucide="send"></i> Send to TV</button>
     </section>
