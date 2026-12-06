@@ -133,7 +133,8 @@ class MainActivity : Activity() {
         runOnUiThread {
             Kiosk.pauseForSeconds(this, seconds)
             stopLock()
-            openOtherHome()
+            // already behind another app (YouTube, say): only the window changes, the screen is left alone
+            if (inFront) openOtherHome()
         }
     }
 
