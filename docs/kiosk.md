@@ -58,3 +58,7 @@ Open KidsMode again and it locks itself in. Notes:
 - The TV's own power button and standby cannot be blocked.
 - A very determined child with a remote can still try other routes (for example the TV's input or settings buttons on some models). Strict mode above closes most of these routes, but it needs the one-time `adb` step.
 - Whether the watchdog may bring the app back depends on the Android version and the overlay permission above.
+
+## Staying alive behind another app
+
+When another app (YouTube, say) is on screen, the TV app moves its page into a 1 pixel window drawn over it. This needs "Display over other apps" for KidsMode (Settings > Apps > Special access). Android rarely removes an app that has a visible window, so the page keeps counting, the nudge fires and the phone sees the TV online. For a message, reward or nudge the window grows to the full screen, without taking focus or touches: the other app keeps playing, and its remote keeps working while the message is up. Without the permission the app falls back to coming to the front for a message, which pauses the other app.

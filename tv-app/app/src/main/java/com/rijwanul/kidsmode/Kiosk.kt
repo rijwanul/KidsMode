@@ -18,6 +18,9 @@ object Kiosk {
 
     fun isPaused(c: Context): Boolean = System.currentTimeMillis() < prefs(c).getLong(PAUSED_UNTIL, 0L)
 
+    /** May KidsMode draw over other apps? (Settings > Apps > Special access > Display over other apps) */
+    fun canOverlay(c: Context): Boolean = Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(c)
+
     /** Sticky is on unless a parent turned it off from the phone. Off: no watchdog, no lock, the app can be closed. */
     fun isSticky(c: Context): Boolean = prefs(c).getBoolean(STICKY, true)
 
