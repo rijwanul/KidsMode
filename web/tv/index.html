@@ -16,6 +16,18 @@
     <button data-def="0">None</button><button data-def="30">30 sec</button><button data-def="300">5 min</button><button data-def="900">15 min</button><button data-def="1800">30 min</button>
     <button data-def="2700">45 min</button><button data-def="3600">60 min</button>
   </div>
+  <h2 class="mid">Daily limit</h2>
+  <div class="row" id="dayRow">
+    <button data-day="0">None</button><button data-day="1800">30 min</button><button data-day="3600">1 hr</button>
+    <button data-day="7200">2 hr</button><button data-day="10800">3 hr</button><button data-day="18000">5 hr</button>
+  </div>
+  <h2 class="mid">Parental code (4 digits, optional)</h2>
+  <div id="pinDots" class="pindots" aria-live="polite">- - - -</div>
+  <div class="row" id="pinRow">
+    <button data-digit="1">1</button><button data-digit="2">2</button><button data-digit="3">3</button><button data-digit="4">4</button><button data-digit="5">5</button>
+    <button data-digit="6">6</button><button data-digit="7">7</button><button data-digit="8">8</button><button data-digit="9">9</button><button data-digit="0">0</button>
+    <button data-clear="1"><i data-lucide="delete"></i> Clear</button>
+  </div>
   <div class="row"><button id="setupDone" disabled><i data-lucide="check"></i> Finish</button></div>
   <p class="small">Use the arrow keys and OK on the remote.</p>
 </main>
@@ -34,10 +46,18 @@
   <ul id="log"></ul>
 </main>
 <div id="stage" class="stage hide"><div id="player"></div><div id="badge" class="badge hide"></div></div>
+<div id="greet" class="overlay hide">
+  <img class="logo" src="../icon.svg" alt="">
+  <h1>Assalamualaikum</h1>
+  <p id="greetText"></p>
+  <div id="greetCount" class="count"></div>
+</div>
+<div id="toast" class="overlay toast hide"><div id="toastText"></div></div>
+<div id="reward" class="overlay reward hide"><canvas id="confetti"></canvas><div id="rewardText"></div></div>
 <div id="timesup" class="timesup hide">
   <img class="logo" src="../icon.svg" alt="">
-  <h1>Time's up</h1>
-  <p>That's all for now. Ask a parent.</p>
+  <h1>Time to rest</h1>
+  <p>That's all for now. Jazakallahu Khairan.</p>
   <div id="wmCode" class="wm" aria-hidden="true"></div>
 </div>
 <script src="../vendor/qrcode.js"></script>

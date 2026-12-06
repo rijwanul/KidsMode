@@ -48,6 +48,24 @@ export function clockText(ms) {
   return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(r).padStart(2, '0');
 }
 
+// "30 minutes", "2 hours 15 minutes", "45 seconds" - for sentences
+export function spoken(sec) {
+  sec = Math.max(0, Math.round(sec));
+  const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), r = sec % 60;
+  const p = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
+  const parts = [];
+  if (h) parts.push(p(h, 'hour'));
+  if (m) parts.push(p(m, 'minute'));
+  if (r && !h) parts.push(p(r, 'second'));
+  return parts.length ? parts.join(' ') : '0 minutes';
+}
+// "30m", "2h 15m", "45s" - for small labels
+export function brief(sec) {
+  sec = Math.max(0, Math.round(sec));
+  const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), r = sec % 60;
+  return [h && h + 'h', m && m + 'm', r && !h && r + 's'].filter(Boolean).join(' ') || '0m';
+}
+
 // connect({code, role, key}, {onState, onMessage, onFatal}) -> { send(obj), close() }
 // onState: 'connecting' | 'open' | 'reconnecting'. onFatal(code, reason) ends the connection for good.
 export function connect({ code, role, key }, { onState = () => {}, onMessage = () => {}, onFatal = () => {} }) {

@@ -78,7 +78,9 @@ test("time's up: stops the video, locks play, only the parent can clear it", () 
   e.c.handle({ t: 'play', id: ID });
   assert.equal(e.last().screen, 'timesup');
   assert.equal(e.last().error.code, 'timesup');
-  e.c.handle({ t: 'timer', op: 'dismiss' });
+  e.c.handle({ t: 'timer', op: 'dismiss' }); // there is no dismiss: it would be a free pass for the rest of the day
+  assert.equal(e.last().screen, 'timesup');
+  e.c.handle({ t: 'timer', op: 'extend', sec: 600 }); // only more time lifts it
   assert.equal(e.last().screen, 'home');
   assert.equal(e.last().error, null); // the warning goes away with the lock
   e.c.handle({ t: 'play', id: ID });
@@ -136,7 +138,6 @@ test('seconds work: a 30 second timer, and old minute messages still do', () => 
   assert.equal(e.last().timer.leftMs, 28000);
   e.t += 28000; e.c.tick();
   assert.equal(e.last().screen, 'timesup');
-  e.c.handle({ t: 'timer', op: 'dismiss' });
   e.c.handle({ t: 'timer', op: 'start', min: 2 });
   assert.equal(e.last().timer.leftMs, 120000);
 });
@@ -175,7 +176,6 @@ test('timer-only mode: no videos, and the app steps aside while the timer runs',
   e.t += 560000; e.c.tick();
   assert.equal(e.last().screen, 'timesup');
   assert.equal(e.kcalls.at(-1), 'resume'); // the kiosk comes back with the time's up screen
-  e.c.handle({ t: 'timer', op: 'dismiss' });
   e.c.handle({ t: 'timer', op: 'start', sec: 60 });
   e.c.handle({ t: 'timer', op: 'cancel' });
   assert.equal(e.kcalls.at(-1), 'resume');
@@ -249,4 +249,158 @@ test('kiosk release reaches the Android app only', () => {
   inBrowser.c.handle({ t: 'kiosk', op: 'release' });
   assert.deepEqual(inBrowser.kcalls, []);
   assert.equal(inBrowser.last().app, false);
+});
+
+// ---- daily limit, parental code, unlock, message board ----------------------------------------------------------
+const MIN = 60000;
+function mk(settings = {}, { t0 = 1_000_000, app = false, extra = {} } = {}) {
+  const e = make({ settings: { mode: 'youtube', ...settings }, ...extra }, t0, { app });
+  e.events = [];
+  e.replies = [];
+  e.c = createController({
+    now: () => e.t, loadSaved: () => e.saved, save: (s) => { e.saved = s; },
+    send: (m) => (m.t === 'reply' ? e.replies : e.sent).push(m), player: { load() {}, stop() {}, pause() {}, resume() {} },
+    isApp: () => app, kiosk: (op) => e.kcalls.push(op), onEvent: (ev) => e.events.push(ev), dayKey: () => 'day' + Math.floor(e.t / 86400000),
+    salt: () => 'salt',
+  });
+  return e;
+}
+
+test('daily limit: grants add up, cutting a timer short gives time back, extra time may pass the limit', () => {
+  const e = mk({ dailySec: 7200 });
+  e.c.handle({ t: 'timer', op: 'start', sec: 1800 });
+  assert.equal(e.last().remainingSec, 7200); // nothing used yet
+  e.t += 10 * MIN;
+  assert.equal(e.c.snapshot().remainingSec, 7200 - 600); // 10 minutes used
+  e.c.handle({ t: 'timer', op: 'cancel' });
+  assert.equal(e.last().remainingSec, 7200 - 600);
+  e.c.handle({ t: 'timer', op: 'start', sec: 7200 }); // a parent may grant more than is left
+  assert.equal(e.last().timer.leftMs, 7200 * 1000);
+  e.t += 7200 * 1000; e.c.tick();
+  assert.equal(e.last().screen, 'timesup');
+  assert.equal(e.last().remainingSec, 0);
+});
+
+test('the day rolls over at midnight', () => {
+  const e = mk({ dailySec: 3600 });
+  e.c.handle({ t: 'timer', op: 'start', sec: 3600 });
+  e.t += 3600 * 1000; e.c.tick();
+  assert.equal(e.last().remainingSec, 0);
+  e.t += 86400000; e.c.tick();
+  assert.equal(e.last().remainingSec, 3600);
+});
+
+test('start-up: default timer is capped by what is left today, and nothing is left means rest', () => {
+  const full = mk({ dailySec: 7200, defaultSec: 1800 });
+  assert.deepEqual(full.c.bootPlan(), { sessionSec: 1800, remainingSec: 7200, capped: false });
+  const low = mk({ dailySec: 7200, defaultSec: 1800 }, { extra: { usage: { day: 'day' + Math.floor(1_000_000 / 86400000), usedMs: 7200 * 1000 - 20 * MIN } } });
+  assert.deepEqual(low.c.bootPlan(), { sessionSec: 1200, remainingSec: 1200, capped: true });
+  assert.equal(low.c.bootStart(), true);
+  assert.equal(low.last().timer.leftMs, 20 * MIN);
+  const none = mk({ dailySec: 3600, defaultSec: 1800 }, { extra: { usage: { day: 'day' + Math.floor(1_000_000 / 86400000), usedMs: 3600 * 1000 } } });
+  assert.deepEqual(none.c.bootPlan(), { rest: true });
+  none.c.bootStart();
+  assert.equal(none.last().screen, 'timesup');
+  assert.equal(mk({ dailySec: 3600 }).c.bootPlan(), null); // no default timer: no greeting
+});
+
+test('a break counts toward the day and is allowed even when the limit is used up', () => {
+  const e = mk({ dailySec: 1800 }, { app: true });
+  e.c.handle({ t: 'timer', op: 'start', sec: 1800 });
+  e.t += 1800 * 1000; e.c.tick();
+  assert.equal(e.last().screen, 'timesup');
+  e.c.handle({ t: 'break', sec: 600 });
+  assert.equal(e.last().brk.leftMs, 600000);
+  assert.equal(e.kcalls.at(-1), 'pause:600');
+  e.c.handle({ t: 'break', op: 'end' }); // cut short: the unused time is given back
+  assert.equal(e.last().remainingSec, 0);
+  const f = mk({ dailySec: 7200 }, { app: true });
+  f.c.handle({ t: 'break', sec: 900 });
+  assert.equal(f.last().remainingSec, 7200); // time not yet used still counts as left
+  f.t += 900 * 1000; f.c.tick();
+  assert.equal(f.last().remainingSec, 7200 - 900);
+});
+
+test('extending tells the TV, with the total left today', () => {
+  const e = mk({ dailySec: 7200 });
+  e.c.handle({ t: 'timer', op: 'start', sec: 1800 });
+  e.c.handle({ t: 'timer', op: 'extend', sec: 1800 });
+  assert.deepEqual(e.events.at(-1), { type: 'extended', sec: 1800, remainingSec: 7200 });
+  assert.equal(e.last().timer.leftMs, 3600 * 1000);
+  const n = mk();
+  n.c.handle({ t: 'timer', op: 'extend', sec: 600 });
+  assert.equal(n.events.at(-1).remainingSec, null); // no daily limit set
+});
+
+test('parental code: set, change (needs the old one), 5 wrong tries pause everyone for a minute', () => {
+  const e = mk();
+  e.c.handle({ t: 'unlock', pin: '1234' });
+  assert.equal(e.replies.at(-1).err, 'nopin');
+  e.c.handle({ t: 'pin', pin: '12' });
+  assert.equal(e.replies.at(-1).err, 'format');
+  e.c.handle({ t: 'pin', pin: '1234' });
+  assert.equal(e.replies.at(-1).ok, true);
+  assert.equal(e.last().pinSet, true);
+  assert.ok(!JSON.stringify(e.saved).includes('"1234"')); // only a hash is kept
+  e.c.handle({ t: 'pin', old: '0000', pin: '9999' });
+  assert.equal(e.replies.at(-1).err, 'bad');
+  e.c.handle({ t: 'pin', old: '1234', pin: '9999' });
+  assert.equal(e.replies.at(-1).ok, true);
+  for (let i = 0; i < 4; i++) e.c.handle({ t: 'unlock', pin: '0000' });
+  assert.equal(e.replies.at(-1).left, 1);
+  e.c.handle({ t: 'unlock', pin: '0000' });
+  assert.equal(e.replies.at(-1).err, 'wait');
+  e.c.handle({ t: 'unlock', pin: '9999' }); // even the right code waits
+  assert.equal(e.replies.at(-1).err, 'wait');
+  e.t += 61000;
+  e.c.handle({ t: 'unlock', pin: '9999' });
+  assert.equal(e.replies.at(-1).ok, true);
+});
+
+test('unlock: no timer, no limit, Sticky off; lock puts Sticky back; timers are ignored while unlocked', () => {
+  const e = mk({ dailySec: 3600 }, { app: true });
+  e.c.handle({ t: 'pin', pin: '4321' });
+  e.c.handle({ t: 'timer', op: 'start', sec: 1800 });
+  e.c.handle({ t: 'unlock', pin: '4321' });
+  assert.equal(e.last().unlocked, true);
+  assert.equal(e.last().timer, null);
+  assert.equal(e.last().sticky, false);
+  assert.equal(e.last().remainingSec, 3600); // the unused timer was given back
+  assert.equal(e.kcalls.at(-1) === 'resume' || e.kcalls.includes('sticky:off'), true);
+  e.c.handle({ t: 'timer', op: 'start', sec: 60 });
+  e.c.handle({ t: 'break', sec: 60 });
+  e.c.handle({ t: 'config', sticky: true });
+  assert.equal(e.last().timer, null);
+  assert.equal(e.last().brk, null);
+  assert.equal(e.last().sticky, false);
+  e.c.handle({ t: 'play', id: ID });
+  assert.equal(e.last().screen, 'playing');
+  const again = mk({ dailySec: 3600 }, { extra: e.saved }); // stays unlocked after a restart
+  again.c.publish();
+  assert.equal(again.last().unlocked, true);
+  e.c.handle({ t: 'lock' });
+  assert.equal(e.last().unlocked, false);
+  assert.equal(e.last().sticky, true);
+  assert.equal(e.kcalls.at(-1), 'sticky:on');
+  e.c.handle({ t: 'timer', op: 'start', sec: 60 });
+  assert.equal(e.last().timer.leftMs, 60000);
+});
+
+test('message board: rewards need a good name and 10, 20 or 50 points; general messages are text only', () => {
+  const e = mk();
+  e.c.handle({ t: 'board', kind: 'reward', name: ' Aisha  ', points: 30 });
+  assert.equal(e.events.length, 0);
+  e.c.handle({ t: 'board', kind: 'reward', name: ' Aisha  ', points: 20 });
+  assert.deepEqual(e.events.at(-1), { type: 'reward', name: 'Aisha', points: 20 });
+  assert.deepEqual(e.last().names, ['Aisha']); // saved for next time
+  e.c.handle({ t: 'board', kind: 'reward', name: 'All', points: 50 });
+  assert.deepEqual(e.last().names, ['Aisha']); // "All" is not a saved name
+  e.c.handle({ t: 'board', kind: 'general', text: 'Dinner time!' });
+  assert.deepEqual(e.events.at(-1), { type: 'general', text: 'Dinner time!' });
+  const n = e.events.length;
+  e.c.handle({ t: 'board', kind: 'general', text: '   ' });
+  e.c.handle({ t: 'board', kind: 'nope' });
+  assert.equal(e.events.length, n);
+  e.c.handle({ t: 'config', removeName: 'Aisha' });
+  assert.deepEqual(e.last().names, []);
 });

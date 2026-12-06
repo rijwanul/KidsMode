@@ -30,23 +30,30 @@ The TV's latest `{"t":"state",...}` is stored and sent to each phone that joins.
 | `{"t":"timer","op":"extend","sec":900}` | add time; also lifts time's up |
 | `{"t":"timer","op":"cancel"}` | remove the timer |
 | `{"t":"timer","op":"stopnow"}` | end screen time immediately (time's up) |
-| `{"t":"timer","op":"dismiss"}` | clear the time's up screen (only a phone can) |
 | `{"t":"break","sec":900}` / `{"t":"break","op":"end"}` | Take a break: the Android app steps aside for that long (kids can use other apps), a playing video is paused, then KidsMode returns. Ignored while Sticky is off |
 | `{"t":"config","mode":"timer"}` | choose the mode: `timer` (timer only) or `youtube` (full player). Used by the first-run setup too |
 | `{"t":"config","defaultSec":1800}` | default timer that starts after the TV has been fully powered off (`0` = none) |
+| `{"t":"config","dailySec":7200}` | daily limit in seconds (`0` = none). Time granted by timers and breaks is added up per day (local midnight) and given back if cut short |
+| `{"t":"config","removeName":"Aisha"}` | forget a saved name |
+| `{"t":"pin","pin":"1234","old":"0000"}` | set the parental code (4 digits; changing needs `old`). Answered with a `reply` |
+| `{"t":"unlock","pin":"1234"}` / `{"t":"lock"}` | Unlock: no timer, no limit, Sticky off (needs the code; 5 wrong tries pause everyone for a minute). Lock: back to normal, Sticky on, no code needed |
+| `{"t":"board","kind":"reward","name":"Aisha","points":20}` | message board: reward (`name` or `All`, points 10/20/50, with sound and confetti on the TV) |
+| `{"t":"board","kind":"general","text":"Dinner time"}` | message board: plain message on the TV, no sound |
 | `{"t":"config","sticky":false}` | Sticky on or off (default on). Off: no watchdog and no lock, the app can be closed or uninstalled |
 | `{"t":"kiosk","op":"release"}` | Android app only: hand back strict mode so the app can be uninstalled |
 
 **TV to phones**
 
 ```json
-{"t":"state","screen":"setup|home|playing|timesup","mode":"timer|youtube|null","defaultSec":0,"sticky":true,"video":{"id":"…","title":"…"}|null,"paused":false,
+{"t":"state","screen":"setup|home|playing|timesup","mode":"timer|youtube|null","defaultSec":0,"dailySec":7200,"remainingSec":5400,"sticky":true,"unlocked":false,"pinSet":true,"names":["Aisha"],"video":{"id":"…","title":"…"}|null,"paused":false,
  "timer":{"leftMs":1800000,"totalMs":1800000}|null,"brk":{"leftMs":600000,"totalMs":900000}|null,"error":{"code":101,"id":"…"}|null,"app":true}
 ```
 
 `app` is true when the TV page runs inside the Android app (the phone then shows the kiosk buttons).
 
 The timer is sent as time left, not an end time, so phone and TV clocks never have to agree. A phone counts down locally from the moment it received the message.
+`remainingSec` is what is left of the daily limit (`null` without one). There is no dismiss for "Time to rest": it ends when a parent adds time (`extend` or `start`), unlocks, or on the next day's timer. Replies to `pin` and `unlock` come as `{"t":"reply","cmd":"unlock","ok":false,"err":"bad|wait|nopin|format","left":3,"wait":60}`.
+
 `screen` is `setup` until a mode has been chosen (first run). `error.code` is a YouTube player error (`2`, `5`, `100`, `101`, `150`, `153`) or ours: `timesup`, `network`, `timermode` (a video was sent in Timer-only mode). `101`/`150` mean the video's owner blocks embedding.
 
 **Room (from the server)**

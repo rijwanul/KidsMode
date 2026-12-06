@@ -1,81 +1,154 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>KidsMode</title><link rel="icon" href="../icon.svg"><link rel="manifest" href="manifest.webmanifest">
-<meta name="theme-color" content="#0f1b3d"><link rel="stylesheet" href="../shared/km.css"><script src="https://unpkg.com/lucide@1.88.0/dist/umd/lucide.min.js"></script></head>
-<body><main>
+<meta name="theme-color" content="#f4f6fb"><meta name="color-scheme" content="light"><link rel="stylesheet" href="parent.css"><script src="https://unpkg.com/lucide@1.88.0/dist/umd/lucide.min.js"></script></head>
+<body>
+<section id="join" class="join">
   <img class="logo" src="../icon.svg" alt="">
   <h1>KidsMode</h1>
-  <section id="join" class="card">
-    <p>Enter the code shown on the TV</p>
-    <input id="codeInput" maxlength="8" autocomplete="off" autocapitalize="characters" inputmode="text" placeholder="ABC DEF" aria-label="TV code">
+  <div class="card">
+    <p class="muted">Enter the code shown on the TV</p>
+    <input id="codeInput" class="codein" maxlength="8" autocomplete="off" autocapitalize="characters" inputmode="text" placeholder="ABC DEF" aria-label="TV code">
     <p id="err" class="err" role="alert"></p>
-    <div class="row"><button id="connectBtn">Connect</button></div>
-  </section>
+    <button id="connectBtn" class="primary wide">Connect</button>
+  </div>
+</section>
 
-  <section id="paired" class="stack hide">
-    <div class="card">
-      <p>TV <b id="codeShown"></b> &nbsp;<span id="tvPill" class="pill">…</span> <span id="parentsPill" class="pill"></span></p>
-      <p id="meta"></p>
-      <div class="row"><button id="forgetBtn" class="ghost">Forget this TV</button></div>
-    </div>
+<div id="app" class="hide">
+  <header class="bar">
+    <div class="brand"><img src="../icon.svg" alt=""><b>KidsMode</b><span id="tvPill" class="pill">...</span></div>
+    <button id="lockBtn" class="lockbtn" aria-label="Unlock"><span id="lockIcon"><i data-lucide="lock-open"></i></span><span id="lockLbl">Unlock</span></button>
+  </header>
 
-    <div id="banner" class="card banner hide" role="alert"></div>
+  <main id="mainView">
+    <div id="banner" class="banner hide" role="alert"></div>
 
-    <div id="settingsCard" class="card">
-      <h2><i data-lucide="settings"></i> <span id="settingsTitle">TV settings</span></h2>
-      <p id="setupHint" class="hide">Choose how this TV works. You can also choose with the TV remote.</p>
-      <div class="row seg" id="modeSeg">
-        <button class="ghost" data-mode="timer"><i data-lucide="timer"></i> Timer only</button>
-        <button class="ghost" data-mode="youtube"><i data-lucide="play"></i> YouTube</button>
+    <section id="timerCard" class="card center">
+      <div id="tmode" class="muted small"></div>
+      <div id="clock" class="clock">No timer</div>
+      <div id="daily" class="muted small"></div>
+      <div class="tools">
+        <div class="row" id="startRow">
+          <button class="chip" data-start="900">15 min</button><button class="chip" data-start="1800">30 min</button>
+          <button class="chip" data-start="2700">45 min</button><button class="chip" data-start="3600">60 min</button>
+        </div>
+        <div class="row hide" id="plusRow">
+          <button class="chip plus" data-extend="600">+10</button><button class="chip plus" data-extend="900">+15</button><button class="chip plus" data-extend="1800">+30</button>
+        </div>
+        <div class="row hide" id="restRow"><button id="breakJump" class="chip"><i data-lucide="coffee"></i> Take a break</button></div>
+        <div class="row"><button id="customToggle" class="link">Custom time</button></div>
+        <div id="customRow" class="row hide">
+          <input id="minInput" class="num" type="number" min="0" max="480" inputmode="numeric" placeholder="min" aria-label="Minutes">
+          <input id="secInput" class="num" type="number" min="0" max="59" inputmode="numeric" placeholder="sec" aria-label="Seconds">
+          <button id="customStart" class="chip">Start</button><button id="customAdd" class="chip">Add</button>
+        </div>
+        <div class="row" id="timerOps">
+          <button id="cancelBtn" class="link">Cancel timer</button><button id="stopNowBtn" class="link danger">Stop now</button>
+        </div>
       </div>
-      <label class="small" for="defSelect">Default timer when the TV starts</label>
-      <select id="defSelect" aria-label="Default timer">
+      <button id="settingsBtn" class="round" aria-label="Settings"><i data-lucide="settings"></i></button>
+    </section>
+
+    <section id="breakCard" class="card hide">
+      <h2><i data-lucide="coffee"></i> Take a break</h2>
+      <p class="muted small">The TV steps aside so the kids can use other apps. KidsMode comes back when the break ends. It counts toward today's limit.</p>
+      <div id="breakLeft" class="breakleft hide"></div>
+      <div class="tools">
+        <div class="row" id="breakPresets">
+          <button class="chip" data-break="300">5 min</button><button class="chip" data-break="600">10 min</button>
+          <button class="chip" data-break="900">15 min</button><button class="chip" data-break="1800">30 min</button>
+        </div>
+        <div class="row">
+          <input id="bMinInput" class="num" type="number" min="0" max="480" inputmode="numeric" placeholder="min" aria-label="Break minutes">
+          <input id="bSecInput" class="num" type="number" min="0" max="59" inputmode="numeric" placeholder="sec" aria-label="Break seconds">
+          <button id="breakBtn" class="chip">Start break</button>
+        </div>
+        <div class="row"><button id="endBreakBtn" class="link hide">End break now</button></div>
+      </div>
+    </section>
+
+    <section id="videoCard" class="card">
+      <h2><i data-lucide="clapperboard"></i> Video</h2>
+      <p id="now" class="muted">Nothing playing</p>
+      <input id="urlInput" class="field" type="text" inputmode="url" autocomplete="off" placeholder="Paste a YouTube link" aria-label="YouTube link">
+      <p id="vmsg" class="err" role="alert"></p>
+      <div class="row">
+        <button id="playBtn" class="primary"><i data-lucide="play"></i> Play on TV</button>
+        <button id="pauseBtn" class="chip"><span id="pauseLbl"><i data-lucide="pause"></i> Pause</span></button>
+        <button id="stopBtn" class="chip"><i data-lucide="square"></i> Stop</button>
+      </div>
+    </section>
+
+    <section id="boardCard" class="card">
+      <h2><i data-lucide="message-square"></i> Message board</h2>
+      <div class="seg" id="kindSeg"><button data-kind="reward" class="on">Reward</button><button data-kind="general">General</button></div>
+      <div id="rewardFields">
+        <label class="lbl" for="nameSel">Name</label>
+        <select id="nameSel" class="field"></select>
+        <input id="newName" class="field hide" maxlength="16" placeholder="New name" aria-label="New name">
+        <label class="lbl" for="pointSel">Points</label>
+        <select id="pointSel" class="field"><option>10</option><option>20</option><option>50</option></select>
+      </div>
+      <div id="generalFields" class="hide">
+        <label class="lbl" for="msgInput">Message</label>
+        <input id="msgInput" class="field" maxlength="140" placeholder="Shown on the TV, no sound" aria-label="Message">
+      </div>
+      <p id="boardMsg" class="muted small"></p>
+      <button id="sendBtn" class="primary wide"><i data-lucide="send"></i> Send to TV</button>
+    </section>
+  </main>
+
+  <main id="settingsView" class="hide">
+    <div class="subhead"><button id="backBtn" class="round small-round" aria-label="Back"><i data-lucide="arrow-left"></i></button><h2 id="settingsTitle">Settings</h2></div>
+    <p id="setupHint" class="muted hide">Choose how this TV works. You can also choose with the TV remote.</p>
+    <section class="card">
+      <label class="lbl">Mode</label>
+      <div class="seg" id="modeSeg"><button data-mode="timer"><i data-lucide="timer"></i> Timer only</button><button data-mode="youtube"><i data-lucide="play"></i> YouTube</button></div>
+      <label class="lbl" for="defSelect">Default timer when the TV starts</label>
+      <select id="defSelect" class="field">
         <option value="0">None</option><option value="30">30 seconds</option><option value="60">1 minute</option><option value="300">5 minutes</option>
         <option value="600">10 minutes</option><option value="900">15 minutes</option><option value="1800">30 minutes</option>
-        <option value="2700">45 minutes</option><option value="3600">60 minutes</option><option value="5400">90 minutes</option>
-        <option value="7200">2 hours</option>
+        <option value="2700">45 minutes</option><option value="3600">60 minutes</option><option value="5400">90 minutes</option><option value="7200">2 hours</option>
+      </select>
+      <label class="lbl" for="daySelect">Daily limit</label>
+      <select id="daySelect" class="field">
+        <option value="0">None</option><option value="1800">30 minutes</option><option value="3600">1 hour</option><option value="7200">2 hours</option>
+        <option value="10800">3 hours</option><option value="18000">5 hours</option>
       </select>
       <div id="stickyRow" class="hide">
         <label class="opt"><input id="stickyBox" type="checkbox"> <span><b>Sticky</b>: keep the TV locked to KidsMode</span></label>
-        <p class="small">Turn it off and the TV works normally: the app can be closed or uninstalled.</p>
-        <p class="small"><a href="#" id="releaseLink">Remove strict lock</a> (only if you set it up; lets the app be uninstalled)</p>
+        <p class="muted small">Off: the TV works normally and the app can be closed or uninstalled. Unlock turns it off too.</p>
       </div>
-    </div>
+    </section>
+    <section class="card">
+      <h2><i data-lucide="key-round"></i> Parental code</h2>
+      <p id="pinState" class="muted small"></p>
+      <input id="pinOld" class="field hide" type="password" inputmode="numeric" maxlength="4" placeholder="Current code" aria-label="Current code">
+      <input id="pinNew" class="field" type="password" inputmode="numeric" maxlength="4" placeholder="New 4-digit code" aria-label="New code">
+      <p id="pinMsg" class="muted small" role="status"></p>
+      <button id="pinSave" class="chip">Save code</button>
+    </section>
+    <section class="card">
+      <h2><i data-lucide="users"></i> Saved names</h2>
+      <div id="nameList" class="names"></div>
+    </section>
+    <section class="card">
+      <h2><i data-lucide="tv"></i> This TV</h2>
+      <p class="muted small">Code <b id="codeShown"></b> <span id="parentsPill" class="pill"></span></p>
+      <p id="meta" class="muted small"></p>
+      <div class="row left"><button id="forgetBtn" class="chip">Forget this TV</button></div>
+      <p id="releaseP" class="muted small hide"><a href="#" id="releaseLink">Remove strict lock</a> (only if you set it up; lets the app be uninstalled)</p>
+    </section>
+  </main>
 
-    <div id="videoCard" class="card">
-      <h2><i data-lucide="clapperboard"></i> Video</h2>
-      <p id="now">Nothing playing</p>
-      <input id="urlInput" class="url" type="text" inputmode="url" autocomplete="off" placeholder="Paste a YouTube link" aria-label="YouTube link">
-      <p id="vmsg" class="err" role="alert"></p>
-      <div class="row"><button id="playBtn"><i data-lucide="play"></i> Play on TV</button></div>
-      <div class="row"><button id="pauseBtn" class="ghost"><span id="pauseLbl"><i data-lucide="pause"></i> Pause</span></button><button id="stopBtn" class="ghost"><i data-lucide="square"></i> Stop video</button></div>
+  <div id="pinModal" class="modal hide" role="dialog" aria-modal="true" aria-labelledby="pinTitle">
+    <div class="sheet">
+      <h2 id="pinTitle">Parental code</h2>
+      <p id="pinHelp" class="muted small"></p>
+      <input id="pinInput" class="field" type="password" inputmode="numeric" maxlength="4" placeholder="4-digit code" aria-label="Parental code">
+      <p id="pinErr" class="err" role="alert"></p>
+      <div class="row"><button id="pinCancel" class="chip">Cancel</button><button id="pinOk" class="primary">OK</button></div>
     </div>
-
-    <div id="timerCard" class="card">
-      <h2><i data-lucide="timer"></i> Timer</h2>
-      <p id="timerHint" class="small hide">While the timer runs, the TV steps aside so it can be used freely. When it ends, KidsMode comes back with "Time's up".</p>
-      <div id="clock" class="clock">No timer</div>
-      <div class="row" id="presets">
-        <button class="ghost" data-start="60">1 min</button><button class="ghost" data-start="300">5 min</button><button class="ghost" data-start="600">10 min</button>
-        <button class="ghost" data-start="900">15 min</button><button class="ghost" data-start="1800">30 min</button><button class="ghost" data-start="3600">60 min</button>
-      </div>
-      <div class="row"><input id="minInput" class="min" type="number" min="0" max="480" inputmode="numeric" placeholder="min" aria-label="Minutes"><input id="secInput" class="sec" type="number" min="0" max="59" inputmode="numeric" placeholder="sec" aria-label="Seconds"><button id="startBtn">Start timer</button></div>
-      <div class="row" id="running">
-        <button class="ghost" data-extend="60">+1</button><button class="ghost" data-extend="300">+5</button><button class="ghost" data-extend="900">+15</button>
-        <button class="ghost" id="cancelBtn">Cancel timer</button><button class="ghost" id="stopNowBtn">Stop now</button>
-      </div>
-    </div>
-
-    <div id="breakCard" class="card hide">
-      <h2><i data-lucide="coffee"></i> Take a break</h2>
-      <p class="small">The TV steps aside so the kids can close the app and use other apps. KidsMode comes back when the break ends.</p>
-      <div id="breakLeft" class="clock hide"></div>
-      <div class="row" id="breakPresets">
-        <button class="ghost" data-break="300">5 min</button><button class="ghost" data-break="600">10 min</button>
-        <button class="ghost" data-break="900">15 min</button><button class="ghost" data-break="1800">30 min</button>
-      </div>
-      <div class="row"><input id="bMinInput" class="min" type="number" min="0" max="480" inputmode="numeric" placeholder="min" aria-label="Break minutes"><input id="bSecInput" class="sec" type="number" min="0" max="59" inputmode="numeric" placeholder="sec" aria-label="Break seconds"><button id="breakBtn" class="ghost">Start break</button></div>
-      <div class="row"><button id="endBreakBtn" class="ghost hide">End break now</button></div>
-    </div>
-  </section>
-</main><script type="module" src="parent.js"></script></body></html>
+  </div>
+</div>
+<script type="module" src="parent.js"></script></body></html>
