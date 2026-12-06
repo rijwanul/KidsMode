@@ -13,35 +13,53 @@ function noiseBuffer(ctx, sec) {
   for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
   return buf;
 }
-function applause(ctx, secs = 3.2) {
-  const t0 = ctx.currentTime, src = noiseBuffer(ctx, 0.08);
-  for (let i = 0; i < 90; i++) {
-    const at = t0 + Math.random() * secs * (0.35 + 0.65 * Math.random());
-    const bs = ctx.createBufferSource(); bs.buffer = src;
-    const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 1200 + Math.random() * 2600; f.Q.value = 0.8;
-    const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(0.35 * (1 - (at - t0) / (secs * 1.2)), at + 0.005); g.gain.exponentialRampToValueAtTime(0.0001, at + 0.07);
-    bs.connect(f); f.connect(g); g.connect(ctx.destination); bs.start(at);
+// one clear note: a bright tone with a soft attack and a ringing tail
+function note(ctx, hz, at, len = 0.6, vol = 0.28, type = 'triangle') {
+  const o = ctx.createOscillator(), o2 = ctx.createOscillator(), g = ctx.createGain();
+  o.type = type; o.frequency.value = hz;
+  o2.type = 'sine'; o2.frequency.value = hz * 2; // an octave above makes it sparkle
+  const g2 = ctx.createGain(); g2.gain.value = 0.35;
+  g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(vol, at + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, at + len);
+  o.connect(g); o2.connect(g2); g2.connect(g); g.connect(ctx.destination);
+  o.start(at); o2.start(at); o.stop(at + len + 0.05); o2.stop(at + len + 0.05);
+}
+// one clap: a short, crisp burst
+function clap(ctx, at, vol = 0.5) {
+  const bs = ctx.createBufferSource(); bs.buffer = noiseBuffer(ctx, 0.06);
+  const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 1500 + Math.random() * 1200; f.Q.value = 1.2;
+  const g = ctx.createGain(); g.gain.setValueAtTime(vol, at); g.gain.exponentialRampToValueAtTime(0.0001, at + 0.05);
+  bs.connect(f); f.connect(g); g.connect(ctx.destination); bs.start(at);
+}
+// a steady clap-clap-clap that gets busier, then fades
+function claps(ctx, t0, secs = 2.4) {
+  for (let i = 0; i < 28; i++) {
+    const at = t0 + (i / 28) * secs + Math.random() * 0.05;
+    clap(ctx, at, 0.45 * (1 - (i / 28) * 0.6));
+    if (i > 8) clap(ctx, at + 0.09 + Math.random() * 0.05, 0.3 * (1 - (i / 28) * 0.6));
   }
 }
-function cheer(ctx) {
-  const t0 = ctx.currentTime;
-  [523.25, 659.25, 783.99, 1046.5].forEach((hz, i) => { // a bright rising arpeggio
-    const o = ctx.createOscillator(); o.type = 'triangle'; o.frequency.value = hz;
-    const g = ctx.createGain(); const at = t0 + i * 0.12;
-    g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(0.25, at + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, at + 0.9);
-    o.connect(g); g.connect(ctx.destination); o.start(at); o.stop(at + 1);
-  });
-  const bs = ctx.createBufferSource(); bs.buffer = noiseBuffer(ctx, 1.6); // a crowd whoosh
-  const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.setValueAtTime(500, t0); f.frequency.linearRampToValueAtTime(2200, t0 + 1.2);
-  const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(0.18, t0 + 0.3); g.gain.exponentialRampToValueAtTime(0.0001, t0 + 1.6);
-  bs.connect(f); f.connect(g); g.connect(ctx.destination); bs.start(t0);
+const C = 261.63, E = 329.63, G = 392, C5 = 523.25, E5 = 659.25, G5 = 783.99, C6 = 1046.5;
+// three clear tunes, picked at random: a fanfare, a "ta-da" bell run, and a happy skip
+const tunes = [
+  (ctx, t) => { [C5, E5, G5].forEach((hz, i) => note(ctx, hz, t + i * 0.13, 0.5)); [C5, E5, G5, C6].forEach((hz) => note(ctx, hz, t + 0.55, 1.2, 0.18)); claps(ctx, t + 0.7); },
+  (ctx, t) => { [G, C5, E5, G5, E5, G5, C6].forEach((hz, i) => note(ctx, hz, t + i * 0.1, 0.45, 0.24, 'sine')); [C5, G5, C6].forEach((hz) => note(ctx, hz, t + 0.8, 1.3, 0.2, 'sine')); claps(ctx, t + 0.9, 2); },
+  (ctx, t) => { [[C5, 0], [E5, 0.16], [C5, 0.32], [G5, 0.48], [G5, 0.64], [C6, 0.8]].forEach(([hz, d]) => note(ctx, hz, t + d, 0.4, 0.26)); note(ctx, C6, t + 1, 1.2, 0.22); claps(ctx, t + 0.4, 2.4); },
+];
+// a short spoken "well done" when the TV has a voice (many TV browsers do not, then it is simply skipped)
+function say(text) {
+  try {
+    if (!('speechSynthesis' in window)) return;
+    const u = new SpeechSynthesisUtterance(text);
+    u.rate = 0.95; u.pitch = 1.25; u.lang = 'en-US'; u.volume = 1;
+    setTimeout(() => window.speechSynthesis.speak(u), 900);
+  } catch { /* no voice */ }
 }
-// picks applause or cheer at random
-export function celebrateSound() {
+export function celebrateSound(name, points) {
   try {
     const ctx = audio();
     if (!ctx) return;
-    if (Math.random() < 0.5) applause(ctx); else { cheer(ctx); applause(ctx, 2); }
+    tunes[Math.floor(Math.random() * tunes.length)](ctx, ctx.currentTime + 0.05);
+    say('Well done' + (name && name !== 'All' ? ', ' + name : ', everyone') + '! ' + (points ? points + ' points!' : ''));
   } catch { /* no sound on this device */ }
 }
 // confetti on a canvas for a few seconds; returns a function that stops it

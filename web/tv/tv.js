@@ -88,11 +88,25 @@ function toast(text, ms = 8000) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => $('toast').classList.add('hide'), ms);
 }
+// a different look each time: child-friendly fonts (kept in vendor/fonts), each on its own plain colour
+const REWARD_LOOKS = [
+  { font: 'Fredoka', bg: '#1e3a8a', color: '#ffd43b' }, { font: 'Chewy', bg: '#7c1d6f', color: '#ffe066' },
+  { font: 'Bubblegum Sans', bg: '#0f766e', color: '#fff3b0' }, { font: 'Lilita One', bg: '#b45309', color: '#ffffff' },
+  { font: 'Boogaloo', bg: '#4c1d95', color: '#fde68a' }, { font: 'Baloo 2', bg: '#9f1239', color: '#ffe4a3' },
+];
+let lastLook = -1;
 function reward(name, points) {
   $('toast').classList.add('hide');
-  $('rewardText').textContent = 'Congratulations, ' + (name === 'All' ? 'everyone' : name) + '. You have got ' + points + ' points!';
+  let i; do { i = Math.floor(Math.random() * REWARD_LOOKS.length); } while (i === lastLook);
+  lastLook = i;
+  const look = REWARD_LOOKS[i];
+  $('reward').style.background = look.bg;
+  $('rewardText').style.fontFamily = "'" + look.font + "', system-ui, sans-serif";
+  $('rewardText').style.color = look.color;
+  $('rewardWho').textContent = 'Congratulations, ' + (name === 'All' ? 'everyone' : name) + '!';
+  $('rewardPts').textContent = 'You have got ' + points + ' points!';
   $('reward').classList.remove('hide');
-  celebrateSound();
+  celebrateSound(name, points);
   if (stopConfetti) stopConfetti();
   stopConfetti = confetti($('confetti'), 6000);
   clearTimeout(rewardTimer);
