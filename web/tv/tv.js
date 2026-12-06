@@ -1,7 +1,6 @@
 import { TTL_MS, OWNED_TTL_MS, randomCode, randomKey, formatCode, store, connect, timeLeft, clockText, spoken, brief } from '../shared/km.js';
 import { celebrateSound, confetti } from './fx.js';
 import { createController } from './controller.js';
-import { createPlayer } from './player.js';
 
 const $ = (id) => document.getElementById(id);
 const MARGIN = 5 * 60 * 1000; // pick a new code a little before the server's 24 hours end
@@ -59,15 +58,12 @@ function renderRoom() {
 }
 
 // ---- screens -------------------------------------------------------------------------------
-let selMode = null, selDef = 0, selDay = 0, pinTyped = '';
+let selDef = 0, selDay = 0, pinTyped = '';
 function paintSetup() {
   for (const b of document.querySelectorAll('#dayRow button')) b.classList.toggle('sel', +b.dataset.day === selDay);
   $('pinDots').textContent = [0, 1, 2, 3].map((i) => (i < pinTyped.length ? '*' : '-')).join(' ');
-  for (const b of document.querySelectorAll('#modeRow button')) b.classList.toggle('sel', b.dataset.mode === selMode);
   for (const b of document.querySelectorAll('#defRow button')) b.classList.toggle('sel', +b.dataset.def === selDef);
-  $('setupDone').disabled = !selMode;
 }
-$('modeRow').onclick = (e) => { const b = e.target.closest('button'); if (b) { selMode = b.dataset.mode; paintSetup(); } };
 $('defRow').onclick = (e) => { const b = e.target.closest('button'); if (b) { selDef = +b.dataset.def; paintSetup(); } };
 $('dayRow').onclick = (e) => { const b = e.target.closest('button'); if (b) { selDay = +b.dataset.day; paintSetup(); } };
 $('pinRow').onclick = (e) => {
@@ -78,8 +74,7 @@ $('pinRow').onclick = (e) => {
   paintSetup();
 };
 $('setupDone').onclick = () => {
-  if (!selMode) return;
-  controller.handle({ t: 'config', mode: selMode, defaultSec: selDef, dailySec: selDay });
+  controller.handle({ t: 'config', done: true, defaultSec: selDef, dailySec: selDay });
   if (pinTyped.length === 4) controller.handle({ t: 'pin', pin: pinTyped });
   pinTyped = '';
 };
@@ -129,10 +124,9 @@ function greet(plan, done) {
 function render(s) {
   const wasSetup = !$('setup').classList.contains('hide');
   $('setup').classList.toggle('hide', s.screen !== 'setup');
-  if (s.screen === 'setup' && !wasSetup) { paintSetup(); icons(); const f = document.querySelector('#modeRow button'); if (f) f.focus(); }
-  $('modeNote').textContent = s.mode === 'timer' ? 'Timer mode: a parent sets the time on the phone.' : '';
+  if (s.screen === 'setup' && !wasSetup) { paintSetup(); icons(); const f = document.querySelector('#defRow button'); if (f) f.focus(); }
+  $('offNote').classList.toggle('hide', !s.offOk);
   $('home').classList.toggle('hide', s.screen !== 'home');
-  $('stage').classList.toggle('hide', s.screen !== 'playing');
   $('timesup').classList.toggle('hide', s.screen !== 'timesup');
   renderBadge(s);
 }
@@ -141,23 +135,22 @@ function renderBadge(s) {
   const ht = $('homeTimer');
   if (s.screen === 'home' && s.timer) { ht.textContent = 'Time left: ' + clockText(s.timer.leftMs); ht.classList.remove('hide'); }
   else ht.classList.add('hide');
-  const b = $('badge');
-  if (s.screen !== 'playing' || !s.timer) { b.classList.add('hide'); return; }
-  b.innerHTML = '<i data-lucide="timer"></i> ';
-  b.append(clockText(s.timer.leftMs) + ' left');
-  icons();
-  b.classList.remove('hide');
 }
 
-const player = createPlayer($('player'), {
-  onError: (code) => controller.playerError(code),
-  onState: (st) => controller.playerState(st),
-});
+// The Android app adds ?boot=<count> (how many times the TV has started). A new count means a full power-off since the last time.
+const urlParams = new URLSearchParams(location.search);
+const bootParam = urlParams.get('boot');
+let isBoot = false;
+if (bootParam !== null) {
+  urlParams.delete('boot'); // other parameters stay
+  history.replaceState(null, '', location.pathname + (urlParams.toString() ? '?' + urlParams : ''));
+  if (store.get('lastBoot') !== bootParam) { store.set('lastBoot', bootParam); isBoot = true; }
+}
 const controller = createController({
   loadSaved: () => store.get('tvstate'),
   save: (s) => store.set('tvstate', s),
   send: (m) => { render(m); if (conn) conn.send(m); sendAuth(); },
-  player,
+  boot: isBoot,
   onEvent,
   isApp: () => !!window.KidsModeApp, // injected by the Android TV app, only into pages from our own site
   kiosk: (op) => window.KidsModeApp.postMessage(op),
@@ -201,18 +194,10 @@ function start() {
   });
 }
 
-// The Android app adds ?boot=<count> (how many times the TV has started). A new count means a full power-off
-// since the last time, so the default timer begins by itself (unless a timer is already running).
-const urlParams = new URLSearchParams(location.search);
-const bootParam = urlParams.get('boot');
-if (bootParam !== null) {
-  urlParams.delete('boot'); // other parameters stay
-  history.replaceState(null, '', location.pathname + (urlParams.toString() ? '?' + urlParams : ''));
-  if (store.get('lastBoot') !== bootParam) {
-    store.set('lastBoot', bootParam);
-    const plan = controller.bootPlan();
-    if (plan && !plan.rest) greet(plan, () => controller.bootStart()); else controller.bootStart();
-  }
+// after a full power-off: say hello and start the default timer (or stay locked, or resume what was left; the controller decides)
+if (isBoot) {
+  const plan = controller.bootPlan();
+  if (plan && !plan.rest) greet(plan, () => controller.bootStart()); else controller.bootStart();
 }
 document.addEventListener('visibilitychange', () => controller.tick());
 render(controller.snapshot()); // after a restart: show time's up again if it is still on

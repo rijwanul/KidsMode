@@ -10,11 +10,11 @@
 - **It starts when the TV boots.**
 - The timer and "time's up" lock are saved on the TV, so closing the app or power-cycling the TV does not reset them.
 - **Sticky** (on by default, a switch on the phone): on = everything above. Off = no watchdog, no strict lock, the Home button goes to the TV's normal Home screen, and the app can be closed or uninstalled. The setting is saved on the TV.
-- **Take a break** (phone): 5, 10, 15 or 30 minutes, or any minutes and seconds. The app steps aside and opens the TV's normal Home screen, so the kids can use other apps; a playing video is paused. When the break ends, KidsMode comes back by itself.
-- **Two modes**, chosen on the TV with the remote or on the phone (first-run setup): *YouTube* (the full player, timer inside the kiosk) and *Timer only* (while the timer runs the app steps aside like a break, and when it ends KidsMode returns with the "Time's up" screen).
+- **One mode: the timer.** While the timer runs the app steps aside so the kids can use the TV's other apps; when it ends KidsMode returns with the "Time to rest" screen. *(YouTube mode and Take a break are deprecated and removed.)*
+- **Power-off:** a TV switched off while locked stays locked when it comes back, unless the parent tapped "Ok, Allow power off". A running timer resumes with the time it had left. In every other case the default timer starts. "Start a New Session" (phone) starts a fresh timer after the lock.
 - **Default timer and greeting**: after the TV has been fully powered off (not just standby), the TV says "Assalamualaikum" with a 3, 2, 1 countdown and tells how long the child can watch now and how much is left today. Then the default timer starts by itself, capped by what is left of the daily limit. A timer already running, or a "Time to rest" lock, is left alone.
-- **Daily limit** (30 min, 1, 2, 3, 5 hours): time granted by timers, extra time and breaks is counted per day. A parent may always add more; only the start-up timer is capped.
-- **Time to rest** has no dismiss button: it ends when a parent adds time (+10, +15, +30 or custom), takes a break, or unlocks.
+- **Daily limit** (30 min, 1, 2, 3, 5 hours): time granted by timers and extra time is counted per day. A parent may always add more; only the start-up timer is capped.
+- **Time to rest** has no dismiss button: it ends when a parent adds time (+10, +15, +30 or custom), starts a new session, or unlocks.
 - **Unlock** (top right on the phone, needs the 4-digit parental code shared by all parents of the TV): stops the timer, ignores the daily limit and turns Sticky off, so the TV works normally. **Lock** puts everything back, with no code.
 - **Message board**: a reward (name or everyone, 10, 20 or 50 points) shows a congratulation with applause or cheering and confetti; a general message shows silently. Names are saved on the TV. No points are stored.
 - These buttons exist only for pages shown inside the app, and only for the KidsMode site, never for other sites such as YouTube.
@@ -46,13 +46,13 @@ adb shell dpm set-device-owner com.rijwanul.kidsmode/.KidsAdminReceiver
 
 Open KidsMode again and it locks itself in. Notes:
 
-- A break, a timer in Timer-only mode, or Sticky off lifts it for a while; the lock comes back afterwards (or when Sticky is switched on).
+- A running timer, or Sticky off lifts it for a while; the lock comes back afterwards (or when Sticky is switched on).
 - A device-owner app cannot be uninstalled until it gives the role back. Use **Remove strict lock** on the phone's parent page first (under TV settings), then uninstall normally.
 - If you never run that command, nothing changes: the app just uses the normal kiosk behavior above.
 
 ## Known limits
 
-- While a break or a Timer-only timer runs, the page keeps running in the background so the phone can still reach it. This is built to work, but it has not been tried on a real TV yet.
+- While a timer runs, the page keeps running in the background so the phone can still reach it. This is built to work, but it has not been tried on a real TV yet.
 - The default timer after a full power-off needs Android 7 or newer (it uses the TV's start counter).
 - The TV's own power button and standby cannot be blocked.
 - A very determined child with a remote can still try other routes (for example the TV's input or settings buttons on some models). Strict mode above closes most of these routes, but it needs the one-time `adb` step.

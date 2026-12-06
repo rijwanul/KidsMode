@@ -1,18 +1,18 @@
-// The TV's brain: mode, what is playing, the timer, the daily limit, "take a break", the parental code and the "time's up" lock.
+// The TV's brain: the timer, the daily limit, the parental code and the "time's up" lock.
 // No DOM, so Node can test it. Phones send commands, this decides, then publishes one `state` message. Everything that matters
 // lives HERE (saved on the TV), so a dropped connection or a restart does not reset it.
 //
-// Modes: 'youtube' = the full player plus a timer inside the kiosk. 'timer' = timer only: while it runs the Android app
-// steps aside so the TV can be used freely, and when it ends the kiosk comes back with the "time's up" screen.
-// A break steps the kiosk aside for a while in either mode and then the kiosk simply returns.
-// Daily limit: time granted by timers and breaks is added up per day (and given back if a timer or break ends early).
+// While a timer runs, the Android app steps aside so the TV can be used freely; when it ends the kiosk comes back with the
+// "time's up" screen. (The old YouTube player mode was removed; see docs/protocol.md.)
+// Daily limit: time granted by timers is added up per day (and given back if a timer ends early).
 // Only the automatic start-up timer is capped by what is left; a parent may always add more.
+// Power-off rules: a TV switched off while locked stays locked when it comes back, unless a parent chose "Allow power off".
+// A timer that was running resumes with the time it had left (time spent off is not counted). Otherwise the default timer starts.
 // Unlock (needs the parental code): no timer, no limit, Sticky off. Lock puts everything back (Sticky on).
 
 import { sha256 } from '../shared/sha256.js';
 
 export const MAX_SEC = 480 * 60;
-export const MODES = ['timer', 'youtube'];
 export const POINTS = [10, 20, 50];
 const MAX_NAMES = 20, NAME_LEN = 16, MSG_LEN = 140;
 
@@ -24,18 +24,18 @@ const clampSec = (v) => {
 const secOf = (m) => (m.sec !== undefined ? clampSec(m.sec) : m.min !== undefined ? clampSec(Number(m.min) * 60) : null);
 const cleanName = (v) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, NAME_LEN);
 
-// deps: now() ms clock, loadSaved() -> saved object|null, save(obj), send(msg), player {load(id), stop(), pause(), resume()},
-// isApp() true inside the Android TV app, kiosk(op) tells that app: 'pause:<seconds>' step aside, 'resume', 'sticky:on|off', 'release',
+// deps: now() ms clock, loadSaved() -> saved object|null, save(obj), send(msg), boot (true when the TV just started from a full
+// power-off), isApp() true inside the Android TV app, kiosk(op) tells that app: 'pause:<seconds>' step aside, 'resume', 'sticky:on|off', 'release',
 // onEvent(ev) local TV events (extended, reward, general), dayKey() text that changes at local midnight, salt() random text
 export function createController({
-  now = Date.now, loadSaved = () => null, save = () => {}, send = () => {}, player, isApp = () => false, kiosk = () => {}, onEvent = () => {},
+  now = Date.now, loadSaved = () => null, save = () => {}, send = () => {}, boot = false, isApp = () => false, kiosk = () => {}, onEvent = () => {},
   dayKey = () => { const d = new Date(now()); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); },
   salt = () => Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2),
 }) {
   const saved = loadSaved() || {};
   const ss = saved.settings || {};
   const settings = {
-    mode: MODES.includes(ss.mode) ? ss.mode : null, // null until someone picks one (first-run setup)
+    ready: !!ss.ready || !!ss.mode, // false until first-run setup is finished (an old save with a mode counts as finished)
     defaultSec: clampSec(ss.defaultSec) || 0, // 0 = no default timer
     dailySec: Math.min(Math.max(0, Math.round(Number(ss.dailySec)) || 0), 86400), // 0 = no daily limit
     sticky: ss.sticky !== false, // on unless a parent turned it off
@@ -44,43 +44,38 @@ export function createController({
   };
   const pair = (o) => (o && Number(o.endsAt) > 0 ? { endsAt: Number(o.endsAt), totalMs: Number(o.totalMs) || 0 } : null);
   let timer = pair(saved.timer);
-  let brk = pair(saved.brk);
   let usage = saved.usage && typeof saved.usage.day === 'string' ? { day: saved.usage.day, usedMs: Math.max(0, Number(saved.usage.usedMs) || 0) } : { day: dayKey(), usedMs: 0 };
   let timesUp = !!saved.timesUp;
   let unlocked = !!saved.unlocked;
-  let video = null;
-  let paused = false;
+  let offOk = !!saved.offOk; // a parent allowed switching the TV off: the next start is a fresh one
+  let lastSaved = 0;
   let error = null;
   let lastAway = null; // what the Android app was last told about stepping aside
   let lastSticky = null;
   let fails = 0, lockedUntil = 0; // wrong parental codes in a row
-  checkClocks(); // the timer may have run out while the TV was off
+  if (boot && timer && saved.seenAt) { // a power-off: the time spent off does not count, the timer resumes with what it had left
+    timer.endsAt = now() + Math.max(0, timer.endsAt - Number(saved.seenAt));
+  }
+  checkClocks(); // the timer may have run out (page reloaded without a power-off)
 
-  function endVideo() {
-    if (video) { video = null; paused = false; player.stop(); }
-  }
-  function holdVideo() { // a video must not keep playing behind other apps
-    if (video && !paused) { paused = true; player.pause(); }
-  }
-  // time given back when a timer or break is cut short
+  // time given back when a timer is cut short
   function release(o) { if (o) usage.usedMs = Math.max(0, usage.usedMs - Math.max(0, o.endsAt - now())); }
   const charge = (ms) => { usage.usedMs += ms; };
   function checkClocks() {
     let changed = false;
     const day = dayKey();
     if (usage.day !== day) { usage = { day, usedMs: 0 }; changed = true; }
-    if (timer && now() >= timer.endsAt) { timer = null; timesUp = true; endVideo(); changed = true; }
-    if (brk && now() >= brk.endsAt) { brk = null; changed = true; }
+    if (timer && now() >= timer.endsAt) { timer = null; timesUp = true; offOk = false; changed = true; }
     return changed;
   }
-  const setup = () => !settings.mode;
+  const setup = () => !settings.ready;
   function screen() {
-    return setup() ? 'setup' : timesUp && !unlocked ? 'timesup' : video ? 'playing' : 'home';
+    return setup() ? 'setup' : timesUp && !unlocked ? 'timesup' : 'home';
   }
   // what is still unused today: the limit minus everything granted, plus granted time not yet used up
   function remainingMs() {
     if (!settings.dailySec) return null;
-    const unused = (timer ? Math.max(0, timer.endsAt - now()) : 0) + (brk ? Math.max(0, brk.endsAt - now()) : 0);
+    const unused = timer ? Math.max(0, timer.endsAt - now()) : 0;
     return Math.max(0, settings.dailySec * 1000 - (usage.usedMs - unused));
   }
   function snapshot() {
@@ -88,7 +83,6 @@ export function createController({
     return {
       t: 'state',
       screen: screen(),
-      mode: settings.mode,
       defaultSec: settings.defaultSec,
       dailySec: settings.dailySec,
       remainingSec: rem === null ? null : Math.floor(rem / 1000),
@@ -96,10 +90,8 @@ export function createController({
       unlocked,
       pinSet: !!settings.pin,
       names: settings.names,
-      video: video ? { id: video.id, title: video.title } : null,
-      paused,
+      offOk: timesUp && !unlocked && offOk,
       timer: timer ? { leftMs: Math.max(0, timer.endsAt - now()), totalMs: timer.totalMs } : null,
-      brk: brk ? { leftMs: Math.max(0, brk.endsAt - now()), totalMs: brk.totalMs } : null,
       error,
       app: !!isApp(),
     };
@@ -107,9 +99,7 @@ export function createController({
   // when the Android app should step aside until (ms since epoch), or 0 to stay
   function awayUntil() {
     if (!settings.sticky) return 0;
-    let t = brk ? brk.endsAt : 0;
-    if (settings.mode === 'timer' && timer) t = Math.max(t, timer.endsAt);
-    return t;
+    return timer ? timer.endsAt : 0;
   }
   function syncApp() {
     if (!isApp()) return;
@@ -120,8 +110,12 @@ export function createController({
     lastAway = key;
     kiosk(until ? 'pause:' + Math.max(1, Math.ceil((until - now()) / 1000)) : 'resume');
   }
+  function persist() {
+    lastSaved = now();
+    save({ timer, timesUp, offOk, usage, unlocked, settings: { ...settings }, seenAt: lastSaved });
+  }
   function publish() {
-    save({ timer, timesUp, brk, usage, unlocked, settings: { ...settings } });
+    persist();
     syncApp();
     send(snapshot());
   }
@@ -130,6 +124,7 @@ export function createController({
     timer = { endsAt: now() + sec * 1000, totalMs: sec * 1000 };
     charge(sec * 1000);
     timesUp = false;
+    offOk = false;
   }
   const reply = (cmd, ok, extra = {}) => send({ t: 'reply', cmd, ok, ...extra });
   // checks a parental code, with a pause after 5 wrong tries in a row (for the whole TV)
@@ -144,30 +139,13 @@ export function createController({
     const s = salt();
     settings.pin = { salt: s, hash: sha256(s + ':' + code) };
   }
-  const live = () => !setup() && !unlocked; // timers and breaks only exist while the TV is locked and set up
+  const live = () => !setup() && !unlocked; // timers only exist while the TV is locked and set up
 
   const commands = {
     sync() {},
-    play(m) {
-      if (setup()) return;
-      if (settings.mode === 'timer') { error = { code: 'timermode', id: String(m.id).slice(0, 20) }; return; }
-      if (timesUp && !unlocked) { error = { code: 'timesup', id: m.id }; return; }
-      if (typeof m.id !== 'string' || !/^[\w-]{11}$/.test(m.id)) { error = { code: 2, id: String(m.id).slice(0, 20) }; return; }
-      video = { id: m.id, title: String(m.title || '').slice(0, 100) };
-      paused = false;
-      error = null;
-      player.load(m.id);
-    },
-    stop() { endVideo(); },
     kiosk(m) { if (isApp() && m.op === 'release') kiosk('release'); },
-    pause() { if (video && !paused) { paused = true; player.pause(); } },
-    resume() { if (video && paused) { paused = false; player.resume(); } },
     config(m) {
-      if (MODES.includes(m.mode) && m.mode !== settings.mode) {
-        settings.mode = m.mode;
-        if (m.mode === 'timer') endVideo();
-        error = null;
-      }
+      if (m.done === true) settings.ready = true; // first-run setup is finished
       if (m.defaultSec !== undefined) settings.defaultSec = Number(m.defaultSec) === 0 ? 0 : clampSec(m.defaultSec) || settings.defaultSec;
       if (m.dailySec !== undefined) {
         const d = Math.round(Number(m.dailySec));
@@ -175,7 +153,6 @@ export function createController({
       }
       if (typeof m.sticky === 'boolean' && m.sticky !== settings.sticky && !unlocked) { // while unlocked, Sticky stays off
         settings.sticky = m.sticky;
-        if (!m.sticky) holdVideo(); // kids may now leave the app: do not keep playing behind it
       }
       if (typeof m.removeName === 'string') settings.names = settings.names.filter((n) => n !== m.removeName);
     },
@@ -197,8 +174,8 @@ export function createController({
     unlock(m) {
       const r = checkPin(m.pin);
       if (!r.ok) return reply('unlock', false, r);
-      release(timer); release(brk);
-      timer = null; brk = null; timesUp = false; unlocked = true;
+      release(timer);
+      timer = null; timesUp = false; offOk = false; unlocked = true;
       if (settings.sticky) settings.sticky = false;
       reply('unlock', true);
     },
@@ -207,15 +184,16 @@ export function createController({
       unlocked = false;
       settings.sticky = true;
     },
-    break(m) {
-      if (!live() || !settings.sticky) return; // with Sticky off the kids are free anyway
-      if (m.op === 'end') { release(brk); brk = null; return; }
-      const sec = secOf(m);
-      if (!sec) return;
-      release(brk);
-      brk = { endsAt: now() + sec * 1000, totalMs: sec * 1000 }; // counts toward the day, but is allowed even when the limit is used up
-      charge(sec * 1000);
-      holdVideo();
+    // a parent says the kids may switch the TV off now: the next power-on is a fresh start with the default timer
+    allowoff(m) {
+      if (timesUp && !unlocked) offOk = m.on !== false;
+    },
+    // a fresh timer after the time's up lock (the default length unless a length is given); it counts toward the day
+    newsession(m) {
+      if (!live()) return;
+      const sec = secOf(m) || settings.defaultSec || 1800;
+      startTimer(sec);
+      reply('newsession', true);
     },
     timer(m) {
       if (!live()) return;
@@ -228,7 +206,7 @@ export function createController({
           pendingEvent = { type: 'extended', sec };
           break;
         case 'cancel': release(timer); timer = null; break;
-        case 'stopnow': release(timer); timer = null; timesUp = true; endVideo(); break;
+        case 'stopnow': release(timer); timer = null; timesUp = true; offOk = false; break;
       }
       if (!timesUp && error && error.code === 'timesup') error = null; // the lock is gone, so is its warning
     },
@@ -266,10 +244,11 @@ export function createController({
     },
     // salt + hash of the parental code, for the room (it checks account sign-ups with it). Never sent to phones.
     authInfo() { return settings.pin ? { salt: settings.pin.salt, hash: settings.pin.hash } : null; },
-    // what the TV would do after a full power-off, without doing it yet: {sessionSec, remainingSec} or {rest:true} or null
+    // what the TV would do after a full power-off, without doing it yet: {sessionSec, remainingSec, capped} or {rest:true} or null
     bootPlan() {
       checkClocks();
-      if (setup() || unlocked || timer || timesUp || !settings.defaultSec) return null;
+      if (setup() || unlocked || timer || !settings.defaultSec) return null;
+      if (timesUp && !offOk) return null; // switched off while locked: it stays locked
       const rem = remainingMs();
       if (rem !== null && rem <= 0) return { rest: true };
       const sessionSec = rem === null ? settings.defaultSec : Math.min(settings.defaultSec, Math.floor(rem / 1000));
@@ -277,28 +256,19 @@ export function createController({
     },
     // the TV just started from a full power-off: begin the default timer (capped by what is left today)
     bootStart() {
+      checkClocks();
+      if (setup() || unlocked || timer) return false;
+      if (timesUp && !offOk) return false;
       const plan = this.bootPlan();
-      if (!plan) return false;
+      offOk = false;
+      if (!plan) { timesUp = false; publish(); return false; }
       if (plan.rest) { timesUp = true; publish(); return true; }
       startTimer(plan.sessionSec);
       publish();
       return true;
     },
-    // the player reports a problem: tell the parents, show the neutral home screen on the TV
-    playerError(code) {
-      const id = video && video.id;
-      endVideo();
-      error = { code, id };
-      publish();
-    },
-    playerState(s) { // 'playing' | 'paused' | 'ended'
-      if (!video) return;
-      if (s === 'ended') { endVideo(); publish(); }
-      else if (s === 'paused' && !paused) { paused = true; publish(); }
-      else if (s === 'playing' && paused) { paused = false; publish(); }
-    },
-    // call about once a second: ends the timer or break when it is over
-    tick() { if (checkClocks()) publish(); },
+    // call about once a second: ends the timer when it is over
+    tick() { if (checkClocks()) publish(); else if (now() - lastSaved >= 10000) persist(); }, // also notes the time, for power-offs
     publish,
     snapshot,
   };

@@ -24,10 +24,7 @@
   <button id="userBtn" class="userbtn" aria-label="Account"><i data-lucide="user-round"></i></button>
 
   <main id="mainView">
-    <div id="banner" class="banner hide" role="alert"></div>
-
     <section id="timerCard" class="card center">
-      <div id="tmode" class="muted small"></div>
       <div id="clock" class="clock">No timer</div>
       <div id="daily" class="muted small"></div>
       <div class="tools">
@@ -38,7 +35,11 @@
         <div class="row hide" id="plusRow">
           <button class="chip plus" data-extend="600">+10</button><button class="chip plus" data-extend="900">+15</button><button class="chip plus" data-extend="1800">+30</button>
         </div>
-        <div class="row hide" id="restRow"><button id="breakJump" class="chip"><i data-lucide="coffee"></i> Take a break</button></div>
+        <div class="row hide" id="lockedRow">
+          <button id="newSessionBtn" class="primary wide"><i data-lucide="play"></i> Start a New Session</button>
+          <button id="allowOffBtn" class="chip"><i data-lucide="power"></i> Ok, Allow power off</button>
+        </div>
+        <p id="offHint" class="muted small hide">The kids may switch the TV off. It will start fresh with the default timer next time.</p>
         <div class="row"><button id="customToggle" class="link">Custom time</button></div>
         <div id="customRow" class="row hide">
           <input id="minInput" class="num" type="number" min="0" max="480" inputmode="numeric" placeholder="min" aria-label="Minutes">
@@ -50,36 +51,6 @@
         </div>
       </div>
       <button id="settingsBtn" class="round" aria-label="Settings"><i data-lucide="settings"></i></button>
-    </section>
-
-    <section id="breakCard" class="card hide">
-      <h2><i data-lucide="coffee"></i> Take a break</h2>
-      <p class="muted small">The TV steps aside so the kids can use other apps. KidsMode comes back when the break ends. It counts toward today's limit.</p>
-      <div id="breakLeft" class="breakleft hide"></div>
-      <div class="tools">
-        <div class="row" id="breakPresets">
-          <button class="chip" data-break="300">5 min</button><button class="chip" data-break="600">10 min</button>
-          <button class="chip" data-break="900">15 min</button><button class="chip" data-break="1800">30 min</button>
-        </div>
-        <div class="row">
-          <input id="bMinInput" class="num" type="number" min="0" max="480" inputmode="numeric" placeholder="min" aria-label="Break minutes">
-          <input id="bSecInput" class="num" type="number" min="0" max="59" inputmode="numeric" placeholder="sec" aria-label="Break seconds">
-          <button id="breakBtn" class="chip">Start break</button>
-        </div>
-        <div class="row"><button id="endBreakBtn" class="link hide">End break now</button></div>
-      </div>
-    </section>
-
-    <section id="videoCard" class="card">
-      <h2><i data-lucide="clapperboard"></i> Video</h2>
-      <p id="now" class="muted">Nothing playing</p>
-      <input id="urlInput" class="field" type="text" inputmode="url" autocomplete="off" placeholder="Paste a YouTube link" aria-label="YouTube link">
-      <p id="vmsg" class="err" role="alert"></p>
-      <div class="row">
-        <button id="playBtn" class="primary"><i data-lucide="play"></i> Play on TV</button>
-        <button id="pauseBtn" class="chip"><span id="pauseLbl"><i data-lucide="pause"></i> Pause</span></button>
-        <button id="stopBtn" class="chip"><i data-lucide="square"></i> Stop</button>
-      </div>
     </section>
 
     <section id="boardCard" class="card">
@@ -103,10 +74,9 @@
 
   <main id="settingsView" class="hide">
     <div class="subhead"><button id="backBtn" class="round small-round" aria-label="Back"><i data-lucide="arrow-left"></i></button><h2 id="settingsTitle">Settings</h2></div>
-    <p id="setupHint" class="muted hide">Choose how this TV works. You can also choose with the TV remote.</p>
+    <p id="setupHint" class="muted hide">Choose the timer and daily limit, then press Finish. You can also use the TV remote.</p>
+    <p id="setupDoneRow" class="hide"><button id="setupFinish" class="primary wide"><i data-lucide="check"></i> Finish setup</button></p>
     <section class="card">
-      <label class="lbl">Mode</label>
-      <div class="seg" id="modeSeg"><button data-mode="timer"><i data-lucide="timer"></i> Timer only</button><button data-mode="youtube"><i data-lucide="play"></i> YouTube</button></div>
       <label class="lbl" for="defSelect">Default timer when the TV starts</label>
       <select id="defSelect" class="field">
         <option value="0">None</option><option value="30">30 seconds</option><option value="60">1 minute</option><option value="300">5 minutes</option>
@@ -148,7 +118,11 @@
       <h2><i data-lucide="tv"></i> This TV</h2>
       <p class="muted small">Code <b id="codeShown"></b> <span id="parentsPill" class="pill"></span></p>
       <p id="meta" class="muted small"></p>
-      <div class="row left"><button id="forgetBtn" class="chip">Forget this TV</button></div>
+      <label class="lbl" for="newCode">Connect to a different TV</label>
+      <input id="newCode" class="field" maxlength="8" autocomplete="off" autocapitalize="characters" placeholder="New TV code" aria-label="New TV code">
+      <input id="newCodePin" class="field hide" type="password" inputmode="numeric" maxlength="4" placeholder="That TV's parental code" aria-label="Parental code of the new TV">
+      <p id="newCodeMsg" class="err" role="alert"></p>
+      <div class="row left"><button id="newCodeBtn" class="chip">Connect</button><button id="forgetBtn" class="chip">Forget this TV</button></div>
       <p id="releaseP" class="muted small hide"><a href="#" id="releaseLink">Remove strict lock</a> (only if you set it up; lets the app be uninstalled)</p>
     </section>
   </main>

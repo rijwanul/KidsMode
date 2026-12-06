@@ -1,3 +1,5 @@
+> **Deprecated:** the YouTube player mode described below was removed; KidsMode is timer-only now.
+
 # Plan and decisions
 
 **Goal.** A parent's phone (a plain web page) pairs with an Android TV app through a short code, sends a YouTube video, and sets a timer that ends in a "time's up" screen. The TV runs in kiosk mode.

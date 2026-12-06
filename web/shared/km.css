@@ -25,9 +25,6 @@ body.tv h1 { font-size: min(3rem, 6vh); margin: 4px 0; }
 body.tv p, body.tv .pill { font-size: 1.4rem; }
 body.tv .logo { width: min(140px, 14vh); height: min(140px, 14vh); }
 a.big { display: block; background: var(--accent); color: #1b1b1b; text-decoration: none; font-weight: 800; font-size: 1.4rem; padding: 22px; border-radius: 18px; margin: 12px 0; }
-.stage { position: fixed; inset: 0; background: #000; }
-.stage iframe, .stage #player { width: 100%; height: 100%; border: 0; display: block; }
-.badge { position: fixed; top: 2vh; right: 2vw; background: rgba(15,27,61,.85); color: var(--ink); padding: 8px 18px; border-radius: 999px; font-size: 1.4rem; }
 .timesup { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; background: radial-gradient(circle at 50% 40%, #243b7a, #0a1230); text-align: center; z-index: 10; cursor: none; }
 .timesup h1 { font-size: min(10vw, 9rem); margin: .1em 0; color: var(--accent); }
 .timesup p { font-size: min(3vw, 2.2rem); }
