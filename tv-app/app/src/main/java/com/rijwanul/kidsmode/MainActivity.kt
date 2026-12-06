@@ -37,6 +37,8 @@ class MainActivity : Activity() {
 
     // standby (the remote's power button) is not a restart, so tell the page when the screen goes off and on (and for how long)
     // the screensaver (daydream) keeps the screen on, so it has its own pair of signals
+    private var inFront = false // resumed and visible
+    private var broughtForward = false // a message or nudge pulled us in front of the TV's Home screen
     private var screenOffAt = 0L
     private var saverAt = 0L
     private val screenReceiver = object : BroadcastReceiver() {
@@ -103,6 +105,8 @@ class MainActivity : Activity() {
                 d == "release" -> runOnUiThread { stopLock(); Kiosk.releaseDeviceOwner(this) }
                 d == "sticky:on" -> runOnUiThread { Kiosk.setSticky(this, true); Kiosk.startWatchdog(this); lockIfStrict() }
                 d == "sticky:off" -> runOnUiThread { Kiosk.setSticky(this, false); stopLock() }
+                d == "front" -> runOnUiThread { bringForward() }
+                d == "back" -> runOnUiThread { sendBack() }
                 d.startsWith("pause:") -> d.removePrefix("pause:").toLongOrNull()?.let { stepAside(it) }
             }
         }
@@ -131,6 +135,21 @@ class MainActivity : Activity() {
             stopLock()
             openOtherHome()
         }
+    }
+
+    // a message, reward or nudge arrived while we are stepped aside: come to the front so it can be seen (best effort: Android may refuse
+    // unless KidsMode may display over other apps or is the Home app)
+    private fun bringForward() {
+        if (inFront) return
+        broughtForward = true
+        try { startActivity(Kiosk.launchIntent(this)) } catch (_: Exception) { broughtForward = false }
+    }
+
+    // the message is over: go back to what was on screen, but only if we were the one who came forward and the break is still running
+    private fun sendBack() {
+        if (!broughtForward) return
+        broughtForward = false
+        if (Kiosk.isPaused(this)) openOtherHome()
     }
 
     private fun openOtherHome() {
@@ -176,6 +195,7 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        inFront = true
         web.onResume()
         web.resumeTimers()
         hideBars()
@@ -191,6 +211,7 @@ class MainActivity : Activity() {
     // While the app steps aside (a break, a timer window, or Sticky off) the page keeps running, so the phone can still
     // reach it (extend, end the break, turn Sticky back on). The page itself pauses any video first.
     override fun onPause() {
+        inFront = false
         if (Kiosk.isSticky(this) && !Kiosk.isPaused(this)) web.onPause()
         super.onPause()
     }
