@@ -181,10 +181,10 @@ class MainActivity : Activity() {
         hideBars()
         if (Build.VERSION.SDK_INT >= 27) setShowWhenLocked(true)
         // The Home button lands here because KidsMode is the Home app. During a break, or with Sticky off, send the kids on
-        // to the TV's real Home screen.
+        // to the TV's real Home screen. Opening KidsMode from the app drawer is not a Home press: it always opens.
         val homePress = intent?.hasCategory(Intent.CATEGORY_HOME) == true
         setIntent(Intent(Intent.ACTION_MAIN))
-        if (Kiosk.isPaused(this) || (!Kiosk.isSticky(this) && homePress)) { openOtherHome(); return }
+        if (homePress && (Kiosk.isPaused(this) || !Kiosk.isSticky(this))) { openOtherHome(); return }
         lockIfStrict()
     }
 
