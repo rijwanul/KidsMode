@@ -30,10 +30,14 @@ The TV's latest `{"t":"state",...}` is stored and sent to each phone that joins.
 | `{"t":"timer","op":"extend","sec":900}` | add time; also lifts time's up |
 | `{"t":"timer","op":"cancel"}` | remove the timer |
 | `{"t":"timer","op":"stopnow"}` | end screen time immediately (time's up) |
+| `{"t":"timer","op":"untilLimit"}` | a timer of what is left of the daily limit; the TV shows no countdown (`timer.free` is true). Replies `{"t":"reply","cmd":"untilLimit","ok":false,"err":"nolimit"|"used"}` when it cannot start |
+| `{"t":"board","kind":"ping"}` | a test message ("Assalamualaikum, this is a test ping. It is working!"); the TV answers `{"t":"reply","cmd":"ping","ok":true}` |
+| `{"t":"config","freshOn":true,"freshSec":600}` | "Fresh start after a break": on by default; after this many seconds off (power-off at the wall or standby) the next turn-on starts a new default session (0 to 172800 seconds) |
+| `{"t":"setpin","salt","hash"}` | sent by the room only (never by a phone): a parental code changed while the TV was off |
 | `{"t":"config","done":true}` | finish the first-run setup (the TV remote does this too). The TV then greets and starts the default timer, as after a power-off |
 | `{"t":"nudge","op":"on"}` / `"off"` / `{"op":"save","everySec":300,"forSec":15,"msg":"...","durSec":1800}` | Nudge Time: `on` starts a period (nudge every `everySec` for `forSec` seconds, for `durSec` in all) with the saved values; `off` cancels; `save` checks and stores values (replies `{"t":"reply","cmd":"nudge","ok":true}` or `err`: `every`, `for`, `dur`, `msg`, `longer`) and restarts a running period. Starting a period also stretches the TV timer to `durSec` when that is longer (or starts one if none runs, unless it is "Time to rest"); it is capped by what is left of the daily limit and a longer timer is never shortened. Not allowed while unlocked (`err: unlocked`); unlocking cancels it. `forSec` is 5 to 99 and shorter than `everySec`. The state has a `nudge` object: `on`, the saved values, `nextInMs`, `leftMs`, `showLeftMs` (set while a window is on the TV). The window cannot be closed from the remote and is skipped over the setup and "Time to rest" screens. A power-off at the wall cancels a period. In the Android app KidsMode steps to the front while a window is up |
 | `{"t":"allowoff","on":true}` | only while "Time to rest" is shown: the kids may switch the TV off. The next power-on is a fresh start with the default timer (greeting included). `on:false` withdraws it |
-| `{"t":"newsession"}` / `{"t":"newsession","sec":900}` | after the lock: start a new timer (default timer, or 30 min if none is set); counts toward the day |
+| `{"t":"newsession"}` / `{"t":"newsession","sec":900}` | after the lock: start a new timer (the default timer; with no default set and no `sec` it replies `err:"nodefault"`); counts toward the day |
 | `{"t":"newcode","pin":"1234"}` | the TV makes a new pairing code (needs the parental code if one is set). Answered with `{"t":"reply","cmd":"newcode","ok":true,"code":"ABC234"}` to every phone; the TV moves to the new room about 0.4 s later, the phones follow. Accounts are moved with `POST /km/auth/recode` (all accounts of the TV) |
 | `{"t":"reload"}` | reload the TV page (a phone sends it when the TV page is out of date) |
 | `{"t":"verify","pin":"1234"}` | only checks the parental code (used by the phone's idle lock); answered with a `reply` |
@@ -62,7 +66,11 @@ The timer is sent as time left, not an end time, so phone and TV clocks never ha
 
 `screen` is `setup` until the first-run setup is finished. `offOk` is true while a parent has allowed power-off during "Time to rest".
 
-Power-off rules (after the Android app reports a full power-off): a timer that was running resumes with the time it had left (time spent off is not counted); a TV switched off while locked stays locked, unless `allowoff` was sent; otherwise the default timer starts.
+Power-off rules (after the Android app reports a full power-off): with "Fresh start after a break" on (the default), a break of at least `fresh.afterSec` (10 minutes by default) starts a new default session, even from "Time to rest", and gives the unused time of the old timer back to the day; a shorter break resumes the timer with the time it had left (time spent off is not counted). With it off, a TV switched off while locked stays locked unless `allowoff` was sent (the phone hides that button while the setting is on).
+
+Standby (the remote's power button): the Android app calls `window.kmScreen('off')` and `window.kmScreen('on', offMs)` in the page. Standby counts toward a running timer. A standby of at least `fresh.afterSec` starts a new default session on wake. Without the app's report (a browser, an older app) the page treats a gap of more than 20 seconds between its own ticks as standby.
+
+While the TV is off, a phone can still change a few settings and the parental code; the room keeps them and sends them to the TV when it connects (see the project README in generalCloudflare). Unlock sends the app the same "step aside" message a timer does, so no KidsMode window opens.
 
 **Room (from the server)**
 
