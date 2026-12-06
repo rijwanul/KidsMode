@@ -132,6 +132,8 @@ function renderNudge(s, online) {
   if (!n) { note.classList.add('hide'); return; }
   if (document.activeElement !== $('nudgeSw')) $('nudgeSw').checked = !!n.on;
   $('nudgeFields').classList.toggle('hide', !n.on);
+  $('nudgeSw').disabled = !online || !!s.unlocked;
+  if (s.unlocked && !nudgeDirty) nudgeSay('Nudging needs the TV to be locked. Lock it first.');
   if (!nudgeDirty) {
     const set = (id, v) => { if (document.activeElement !== $(id)) $(id).value = v; };
     set('nEveryM', Math.floor(n.everySec / 60)); set('nEveryS', n.everySec % 60); set('nForS', n.forSec); set('nMsg', n.msg); set('nDurM', Math.round(n.durSec / 60));
@@ -155,7 +157,7 @@ $('nudgeSave').onclick = () => {
 function nudgeReply(r) {
   if (r.ok) { nudgeDirty = false; nudgeSay('Saved successfully', 'ok'); return; }
   nudgeSay(r.err === 'every' ? 'Nudge every: at least 10 seconds.' : r.err === 'for' ? 'Nudge continues for: 5 to 99 seconds.' : r.err === 'dur' ? 'For: at least 1 minute.'
-    : r.err === 'msg' ? 'Type a nudge message.' : r.err === 'longer' ? 'Nudge every must be longer than how long a nudge continues.' : 'Could not save.', 'bad');
+    : r.err === 'msg' ? 'Type a nudge message.' : r.err === 'unlocked' ? 'Nudging needs the TV to be locked.' : r.err === 'longer' ? 'Nudge every must be longer than how long a nudge continues.' : 'Could not save.', 'bad');
 }
 let namesKey = null;
 function fillNames(names) {

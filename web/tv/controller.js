@@ -96,7 +96,7 @@ export function createController({
         if (t >= nudgeRun.showUntil) { nudgeRun.showUntil = 0; changed = true; }
       } else if (t >= nudgeRun.endsAt) { nudgeRun = null; changed = true; }
       else if (t >= nudgeRun.nextAt) {
-        if (screen() === 'home') nudgeRun.showUntil = t + n.forSec * 1000; // not over the setup or time's up screens
+        if (screen() === 'home' && !unlocked) nudgeRun.showUntil = t + n.forSec * 1000; // not over the setup or time's up screens
         while (nudgeRun.nextAt <= t) nudgeRun.nextAt += n.everySec * 1000;
         changed = true;
       }
@@ -117,7 +117,7 @@ export function createController({
     const rem = remainingMs();
     return {
       t: 'state',
-      v: 6,
+      v: 7,
       screen: screen(),
       defaultSec: settings.defaultSec,
       dailySec: settings.dailySec,
@@ -225,7 +225,7 @@ export function createController({
       const r = checkPin(m.pin);
       if (!r.ok) return reply('unlock', false, r);
       release(timer);
-      timer = null; timesUp = false; offOk = false; unlocked = true;
+      timer = null; timesUp = false; offOk = false; unlocked = true; nudgeRun = null; // no timers and no nudging while unlocked
       if (settings.sticky) settings.sticky = false;
       reply('unlock', true);
     },
@@ -274,14 +274,22 @@ export function createController({
     // Nudge Time: op 'on' starts a period with the saved values, 'off' cancels it, 'save' stores new values (and restarts a running period)
     nudge(m) {
       if (setup()) return;
-      const start = () => { const t = now(); nudgeRun = { endsAt: t + settings.nudge.durSec * 1000, nextAt: t + settings.nudge.everySec * 1000, showUntil: 0 }; };
-      if (m.op === 'on') start();
+      const start = () => {
+        const t = now(); nudgeRun = { endsAt: t + settings.nudge.durSec * 1000, nextAt: t + settings.nudge.everySec * 1000, showUntil: 0 };
+        // the TV timer is stretched to the nudge period when that is longer (capped by what is left of the day); a longer timer stays
+        if (timesUp) return;
+        const want = settings.nudge.durSec * 1000, left = timer ? Math.max(0, timer.endsAt - t) : 0, rem = remainingMs();
+        const target = rem === null ? want : Math.min(want, rem);
+        if (target - left < 1000) return;
+        if (timer) { const add = target - left; timer.endsAt += add; timer.totalMs += add; charge(add); } else startTimer(Math.floor(target / 1000));
+      };
+      if (m.op === 'on') { if (unlocked) return reply('nudge', false, { err: 'unlocked' }); start(); }
       else if (m.op === 'off') nudgeRun = null;
       else if (m.op === 'save') {
         const r = cleanNudge(m, settings.nudge);
         if (!r.values) return reply('nudge', false, { err: r.err });
         settings.nudge = r.values;
-        if (nudgeRun) start();
+        if (nudgeRun && !unlocked) start();
         reply('nudge', true);
       }
     },
