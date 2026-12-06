@@ -104,9 +104,9 @@ function render() {
   if (noLimit) $('untilHint').textContent = 'Set a daily limit first to use "Until daily limit".';
   $('changeLimit').classList.toggle('hide', !s || unlocked || setupNow);
   // what the card says when nothing is running
-  const stuck = !!(s && s.sticky !== false && !s.idleFree);
+  const stuck = !!(s && s.sticky !== false && !s.idleFree && !s.quiet);
   $('idleNote').textContent = !s || offline ? '' : running && s.timer.free ? 'Free use until the daily limit. The TV shows no countdown.'
-    : !running && !unlocked && !timesUp && !setupNow ? (stuck ? 'The screen is stuck now. Set a timer to release it.' : 'The TV is free to use.') : '';
+    : !running && !unlocked && !timesUp && !setupNow ? (stuck ? 'The screen is stuck now. Set a timer to release it.' : s.quiet ? 'Locked. The TV stays as it is until a timer is used and runs out.' : 'The TV is free to use.') : '';
   $('idleNote').classList.toggle('hide', !$('idleNote').textContent);
   $('cancelBtn').classList.toggle('hide', !!(s && s.sticky !== false)); // with Sticky on a timer can only be stopped, not cancelled
   const nodef = !!(timesUp && s && !s.defaultSec);

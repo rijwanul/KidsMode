@@ -344,7 +344,8 @@ test('unlock: no timer, no limit, Sticky off; lock puts Sticky back; timers are 
   assert.equal(e.last().unlocked, false);
   assert.equal(e.last().sticky, true);
   assert.ok(e.kcalls.includes('sticky:on'));
-  assert.equal(e.kcalls.at(-1), 'resume'); // locked: KidsMode comes to the front
+  assert.ok(e.kcalls.at(-1) !== 'resume'); // locked quietly: no KidsMode window until a timer is used (the earlier step-aside stays)
+  assert.equal(e.last().quiet, true);
   e.c.handle({ t: 'timer', op: 'start', sec: 60 });
   assert.equal(e.last().timer.leftMs, 60000);
 });
@@ -656,4 +657,21 @@ test('setpin: a code handed over by the room replaces the parental code', () => 
   assert.deepEqual(e.c.authInfo(), h);
   e.c.handle({ t: 'setpin', salt: 's9', hash: 'a'.repeat(64) });
   assert.deepEqual(e.c.authInfo(), { salt: 's9', hash: 'a'.repeat(64) });
+});
+
+test('quiet lock: no window after Lock; a timer ending or a restart brings the normal lock back', () => {
+  const e = make({ settings: { ready: true } }, 1_000_000, { app: true });
+  e.c.handle({ t: 'pin', pin: '1234' });
+  e.c.handle({ t: 'unlock', pin: '1234' });
+  const before = e.kcalls.length;
+  e.c.handle({ t: 'lock' });
+  assert.ok(!e.kcalls.slice(before).includes('resume')); // no 'bring KidsMode forward'
+  assert.equal(e.last().quiet, true);
+  e.c.handle({ t: 'timer', op: 'start', sec: 60 });
+  assert.equal(e.last().quiet, false);
+  e.t += 61000; e.c.tick();
+  assert.equal(e.last().screen, 'timesup');
+  const again = make({ settings: { ready: true }, quiet: true, seenAt: 1_000_000 }, 1_000_000 + 1000, { boot: true });
+  again.c.publish();
+  assert.equal(again.last().quiet, false);
 });

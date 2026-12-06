@@ -74,12 +74,14 @@ export function createController({
     ? { endsAt: Number(saved.nudgeRun.endsAt), nextAt: Number(saved.nudgeRun.nextAt) || 0, showUntil: Number(saved.nudgeRun.showUntil) || 0 } : null;
   let timesUp = !!saved.timesUp;
   let unlocked = !!saved.unlocked;
+  let quiet = !!saved.quiet; // Lock was pressed while unlocked: the lock applies in the background, no KidsMode window until a timer is used
   let offOk = !!saved.offOk; // a parent allowed switching the TV off: the next start is a fresh one
   let lastSaved = 0;
   let error = null;
   let lastAway = null; // what the Android app was last told about stepping aside
   let lastSticky = null;
   let fails = 0, lockedUntil = 0; // wrong parental codes in a row
+  if (boot) quiet = false; // a restart is a fresh start
   if (boot && saved.seenAt) {
     const seen = Number(saved.seenAt), off = now() - seen;
     if (settings.ready && !unlocked && settings.fresh.on && off >= settings.fresh.afterSec * 1000) {
@@ -135,6 +137,7 @@ export function createController({
       sticky: settings.sticky,
       idleFree: settings.idleFree,
       unlocked,
+      quiet: quiet && !timer && !timesUp,
       pinSet: !!settings.pin,
       names: settings.names,
       offOk: timesUp && !unlocked && offOk,
@@ -155,6 +158,7 @@ export function createController({
   function awayUntil() {
     if (nudgeRun && nudgeRun.showUntil) return 0; // a nudge is on: KidsMode comes to the front
     if (unlocked) return now() + FREE_STEP_MS; // unlocked: the TV is free, no KidsMode window in the way
+    if (quiet && !timer && !timesUp && !setup()) return now() + FREE_STEP_MS; // locked quietly: stay out of the way until a timer is used
     if (!settings.sticky) return 0;
     if (timer) return timer.endsAt;
     const rem = remainingMs();
@@ -173,7 +177,7 @@ export function createController({
   }
   function persist() {
     lastSaved = now();
-    save({ timer, nudgeRun, timesUp, offOk, usage, unlocked, settings: { ...settings }, seenAt: lastSaved });
+    save({ timer, nudgeRun, quiet, timesUp, offOk, usage, unlocked, settings: { ...settings }, seenAt: lastSaved });
   }
   function publish() {
     persist();
@@ -181,6 +185,7 @@ export function createController({
     send(snapshot());
   }
   function startTimer(sec) {
+    quiet = false;
     release(timer);
     timer = { endsAt: now() + sec * 1000, totalMs: sec * 1000, free: false };
     charge(sec * 1000);
@@ -243,7 +248,7 @@ export function createController({
       const r = checkPin(m.pin);
       if (!r.ok) return reply('unlock', false, r);
       release(timer);
-      timer = null; timesUp = false; offOk = false; unlocked = true; nudgeRun = null; // no timers and no nudging while unlocked
+      timer = null; timesUp = false; offOk = false; unlocked = true; quiet = false; nudgeRun = null; // no timers and no nudging while unlocked
       if (settings.sticky) settings.sticky = false;
       reply('unlock', true);
     },
@@ -251,6 +256,7 @@ export function createController({
       if (!unlocked) return;
       unlocked = false;
       settings.sticky = true;
+      quiet = true;
     },
     // a phone asks for a new pairing code (needs the parental code, if one is set); the TV page switches rooms
     newcode(m) {
