@@ -9,6 +9,7 @@ import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.util.Log
 import android.view.KeyEvent
 import android.view.View
@@ -19,9 +20,13 @@ import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.core.content.FileProvider
 import androidx.webkit.WebMessageCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
 
 /**
  * KidsMode for Android TV: the TV page (a GitHub Pages site) full screen, with no browser around it.
@@ -39,6 +44,8 @@ class MainActivity : Activity() {
 
     // standby (the remote's power button) is not a restart, so tell the page when the screen goes off and on (and for how long)
     // the screensaver (daydream) keeps the screen on, so it has its own pair of signals
+    private var manualOpen = false // opened by hand from the app drawer (not by the watchdog or at boot)
+    private var updating = false
     private var inFront = false // resumed and visible
     private var broughtForward = false // a message or nudge pulled us in front of the TV's Home screen
     private var screenOffAt = 0L
@@ -70,6 +77,7 @@ class MainActivity : Activity() {
         web = WebView(this)
         // keep the page running at full speed while another app (YouTube, say) is on screen, or the timers and the connection stall
         if (Build.VERSION.SDK_INT >= 26) web.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false)
+        manualOpen = isByHand(intent)
         web.setBackgroundColor(Color.BLACK)
         with(web.settings) {
             javaScriptEnabled = true
@@ -84,6 +92,10 @@ class MainActivity : Activity() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val u = request.url
                 return !(u.scheme == "https" && u.host == Uri.parse(tvUrl).host)
+            }
+
+            override fun onPageFinished(view: WebView, url: String?) {
+                if (manualOpen) { manualOpen = false; announceOpen() }
             }
 
             // if Android took the page's process away while it was in the background, start again instead of closing the app
@@ -116,6 +128,7 @@ class MainActivity : Activity() {
                 d == "release" -> runOnUiThread { stopLock(); Kiosk.releaseDeviceOwner(this) }
                 d == "sticky:on" -> runOnUiThread { Kiosk.setSticky(this, true); Kiosk.startWatchdog(this); lockIfStrict() }
                 d == "sticky:off" -> runOnUiThread { Kiosk.setSticky(this, false); stopLock() }
+                d.startsWith("update:") -> runOnUiThread { startUpdate(d.removePrefix("update:")) }
                 d == "front" -> runOnUiThread { bringForward() }
                 d == "back" -> runOnUiThread { sendBack() }
                 d.startsWith("pause:") -> d.removePrefix("pause:").toLongOrNull()?.let { stepAside(it) }
@@ -146,6 +159,71 @@ class MainActivity : Activity() {
             stopLock()
             // already behind another app (YouTube, say): only the window changes, the screen is left alone
             if (inFront) openOtherHome()
+        }
+    }
+
+    private fun isByHand(i: Intent?): Boolean =
+        i != null && i.action == Intent.ACTION_MAIN && (i.hasCategory(Intent.CATEGORY_LAUNCHER) || i.hasCategory(Intent.CATEGORY_LEANBACK_LAUNCHER))
+
+    @Suppress("DEPRECATION")
+    private fun installedVersion(): Long = try {
+        val p = packageManager.getPackageInfo(packageName, 0)
+        if (Build.VERSION.SDK_INT >= 28) p.longVersionCode else p.versionCode.toLong()
+    } catch (_: Exception) { 0L }
+
+    // someone opened KidsMode from the app drawer: the page may offer an update
+    private fun announceOpen() {
+        web.evaluateJavascript("window.kmOpened&&window.kmOpened(" + installedVersion() + ")", null)
+    }
+
+    private fun updateStatus(state: String) {
+        web.evaluateJavascript("window.kmUpdate&&window.kmUpdate('" + state + "')", null)
+    }
+
+    // download the new APK from this project's GitHub releases and hand it to Android's installer (the person still taps Install)
+    private fun startUpdate(url: String) {
+        if (!url.startsWith("https://github.com/rijwanul/KidsMode/releases/download/")) return
+        if (Build.VERSION.SDK_INT >= 26 && !packageManager.canRequestPackageInstalls()) {
+            updateStatus("allow") // Android asks once: allow KidsMode to install apps
+            try {
+                startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            } catch (_: Exception) { /* no such settings page on this TV */ }
+            return
+        }
+        if (updating) return
+        updating = true
+        updateStatus("downloading")
+        Thread {
+            try {
+                val f = File(File(cacheDir, "updates").apply { mkdirs() }, "KidsMode-TV.apk")
+                val c = URL(url).openConnection() as HttpURLConnection
+                c.connectTimeout = 15000
+                c.readTimeout = 30000
+                if (c.responseCode != 200) throw Exception("http " + c.responseCode)
+                c.inputStream.use { i -> f.outputStream().use { o -> i.copyTo(o) } }
+                if (f.length() < 100000L) throw Exception("too small")
+                runOnUiThread { installApk(f) }
+            } catch (e: Exception) {
+                Log.w("KidsMode", "update failed: " + e.message)
+                runOnUiThread { updateStatus("failed") }
+            } finally {
+                updating = false
+            }
+        }.start()
+    }
+
+    private fun installApk(f: File) {
+        try {
+            Kiosk.pauseForSeconds(this, 600) // the watchdog must not pull KidsMode back over the installer
+            stopLock()
+            val uri = FileProvider.getUriForFile(this, "$packageName.files", f)
+            startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK))
+            updateStatus("ready")
+        } catch (e: Exception) {
+            Log.w("KidsMode", "installer did not open: " + e.message)
+            Kiosk.resume(this)
+            updateStatus("failed")
         }
     }
 
@@ -201,6 +279,7 @@ class MainActivity : Activity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        if (isByHand(intent)) announceOpen()
         setIntent(intent)
         hideBars()
     }

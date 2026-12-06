@@ -123,6 +123,7 @@ Run it locally: serve `web/` (`python3 -m http.server 8080`) and open `http://lo
 1. On the TV, install **Downloader** and open `github.com/rijwanul/KidsMode/releases/latest/download/KidsMode-TV.apk`.
 2. Open KidsMode, then enter the code it shows on the phone's parent page.
 3. Make KidsMode the Home app and allow "Display over other apps". Steps and limits are in [`docs/kiosk.md`](docs/kiosk.md); how the APK is signed is in [`docs/signing.md`](docs/signing.md).
+4. **Updating.** Open KidsMode from the TV's app drawer. If a newer release exists, an "Update app" button appears on the pairing screen; press OK, wait for the download, and choose Install. The first time, Android asks you to allow KidsMode to install apps. (This needs a version that already has the button, so the first update with it is installed the usual way.)
 
 ## <img src="https://unpkg.com/lucide-static@1.88.0/icons/route.svg" width="18" height="18" alt=""> Roadmap
 
