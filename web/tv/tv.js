@@ -63,6 +63,7 @@ function drawQr(code) {
   qr.make();
   box.innerHTML = qr.createSvgTag({ cellSize: 6, margin: 2, scalable: true });
   box.classList.remove('hide');
+  $('setupQr').innerHTML = box.innerHTML; // the same code on the setup screen
 }
 function setStatus(text, cls) { $('status').textContent = text; $('status').className = 'pill ' + (cls || ''); }
 function renderRoom() {
@@ -261,6 +262,7 @@ function start() {
   if (s.owned) { s.createdAt = connectedAt; store.set('tv', s); } // the server keeps an owned room for 30 days after the TV's last visit
   $('code').textContent = formatCode(s.code);
   $('wmCode').textContent = formatCode(s.code); // a faint code on the time's up screen, so a parent can always pair a phone to unlock
+  $('setupCode').textContent = formatCode(s.code);
   drawQr(s.code);
   conn = connect({ code: s.code, role: 'tv', key: s.key }, {
     onState(st) {
