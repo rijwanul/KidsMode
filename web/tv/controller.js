@@ -39,6 +39,7 @@ export function createController({
     defaultSec: clampSec(ss.defaultSec) || 0, // 0 = no default timer
     dailySec: Math.min(Math.max(0, Math.round(Number(ss.dailySec)) || 0), 86400), // 0 = no daily limit
     sticky: ss.sticky !== false, // on unless a parent turned it off
+    idleFree: !!ss.idleFree, // with no timer running: false = KidsMode stays in front (locked), true = the kids may use the TV
     names: Array.isArray(ss.names) ? ss.names.map(cleanName).filter(Boolean).slice(0, MAX_NAMES) : [],
     pin: ss.pin && typeof ss.pin.salt === 'string' && typeof ss.pin.hash === 'string' ? { salt: ss.pin.salt, hash: ss.pin.hash } : null,
   };
@@ -82,12 +83,13 @@ export function createController({
     const rem = remainingMs();
     return {
       t: 'state',
-      v: 3,
+      v: 4,
       screen: screen(),
       defaultSec: settings.defaultSec,
       dailySec: settings.dailySec,
       remainingSec: rem === null ? null : Math.floor(rem / 1000),
       sticky: settings.sticky,
+      idleFree: settings.idleFree,
       unlocked,
       pinSet: !!settings.pin,
       names: settings.names,
@@ -98,15 +100,20 @@ export function createController({
     };
   }
   // when the Android app should step aside until (ms since epoch), or 0 to stay
+  const FREE_STEP_MS = 3600000; // while the TV is free with no timer, the app is told to step aside one hour at a time
   function awayUntil() {
     if (!settings.sticky) return 0;
-    return timer ? timer.endsAt : 0;
+    if (timer) return timer.endsAt;
+    const rem = remainingMs();
+    if (settings.idleFree && !timesUp && !unlocked && !setup() && (rem === null || rem > 0)) return now() + FREE_STEP_MS; // free: no timer, not locked, day not used up
+    return 0;
   }
   function syncApp() {
     if (!isApp()) return;
     if (lastSticky !== settings.sticky) { lastSticky = settings.sticky; kiosk(settings.sticky ? 'sticky:on' : 'sticky:off'); }
     const until = awayUntil();
-    const key = until ? Math.round(until / 1000) : 0;
+    const free = !timer && until > 0;
+    const key = !until ? 0 : free ? 'free' + Math.floor(now() / FREE_STEP_MS) : Math.round(until / 1000); // 'free' is sent again every hour
     if (key === lastAway) return;
     lastAway = key;
     kiosk(until ? 'pause:' + Math.max(1, Math.ceil((until - now()) / 1000)) : 'resume');
@@ -152,6 +159,7 @@ export function createController({
         const d = Math.round(Number(m.dailySec));
         if (Number.isFinite(d) && d >= 0 && d <= 86400) settings.dailySec = d;
       }
+      if (typeof m.idleFree === 'boolean') settings.idleFree = m.idleFree;
       if (typeof m.sticky === 'boolean' && m.sticky !== settings.sticky && !unlocked) { // while unlocked, Sticky stays off
         settings.sticky = m.sticky;
       }
@@ -280,7 +288,7 @@ export function createController({
       return true;
     },
     // call about once a second: ends the timer when it is over
-    tick() { if (checkClocks()) publish(); else if (now() - lastSaved >= 10000) persist(); }, // also notes the time, for power-offs
+    tick() { if (checkClocks()) publish(); else { if (now() - lastSaved >= 10000) persist(); syncApp(); } }, // also notes the time, for power-offs
     publish,
     snapshot,
   };

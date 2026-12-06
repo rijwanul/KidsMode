@@ -84,12 +84,30 @@
         <option value="0">None</option><option value="30">30 seconds</option><option value="60">1 minute</option><option value="300">5 minutes</option>
         <option value="600">10 minutes</option><option value="900">15 minutes</option><option value="1800">30 minutes</option>
         <option value="2700">45 minutes</option><option value="3600">60 minutes</option><option value="5400">90 minutes</option><option value="7200">2 hours</option>
+        <option value="custom">Custom...</option>
       </select>
+      <div id="defCustom" class="row hide">
+        <input id="defMin" class="num" type="number" min="0" max="480" inputmode="numeric" placeholder="min" aria-label="Default timer minutes">
+        <input id="defSec" class="num" type="number" min="0" max="59" inputmode="numeric" placeholder="sec" aria-label="Default timer seconds">
+        <button id="defSet" class="chip">Set</button>
+      </div>
       <label class="lbl" for="daySelect">Daily limit</label>
       <select id="daySelect" class="field">
         <option value="0">None</option><option value="1800">30 minutes</option><option value="3600">1 hour</option><option value="7200">2 hours</option>
         <option value="10800">3 hours</option><option value="18000">5 hours</option>
+        <option value="custom">Custom...</option>
       </select>
+      <div id="dayCustom" class="row hide">
+        <input id="dayMin" class="num" type="number" min="0" max="1440" inputmode="numeric" placeholder="min" aria-label="Daily limit minutes">
+        <input id="daySec" class="num" type="number" min="0" max="59" inputmode="numeric" placeholder="sec" aria-label="Daily limit seconds">
+        <button id="daySet" class="chip">Set</button>
+      </div>
+      <p id="custMsg" class="err" role="alert"></p>
+      <label class="lbl" for="idleSelect2">When no timer is running</label>
+      <select id="idleSelect2" class="field">
+        <option value="locked">Keep the TV locked to KidsMode</option><option value="free">Let the kids use the TV freely</option>
+      </select>
+      <p class="muted small">Locked: the kids see KidsMode until a parent starts a timer. Free: the TV works normally between timers. Time's up and a used-up daily limit always lock it. Needs Sticky on.</p>
       <div id="stickyRow" class="hide">
         <label class="opt"><input id="stickyBox" type="checkbox"> <span><b>Sticky</b>: keep the TV locked to KidsMode</span></label>
         <p class="muted small">Off: the TV works normally and the app can be closed or uninstalled. Unlock turns it off too.</p>

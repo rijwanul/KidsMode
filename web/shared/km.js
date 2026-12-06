@@ -1,7 +1,7 @@
 // KidsMode shared client: pairing codes, local storage and a WebSocket that reconnects by itself.
 export const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // no 0 O 1 I
 // bump when the TV page and the phone page must be updated together (the TV reloads itself, the phone warns)
-export const APP_V = 3;
+export const APP_V = 4;
 export const TTL_MS = 24 * 60 * 60 * 1000;
 export const OWNED_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 export const FATAL = { 4001: 'code_taken', 4002: 'replaced', 4003: 'bad_key', 4004: 'no_tv', 4005: 'login_required', 4009: 'room_full', 4010: 'expired' };
@@ -77,6 +77,12 @@ export function spoken(sec) {
   if (m) parts.push(p(m, 'minute'));
   if (r && !h) parts.push(p(r, 'second'));
   return parts.length ? parts.join(' ') : '0 minutes';
+}
+// every part, for settings: "1h 30m 15s"
+export function exact(sec) {
+  sec = Math.max(0, Math.round(sec));
+  const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), r = sec % 60;
+  return [h && h + 'h', m && m + 'm', r && r + 's'].filter(Boolean).join(' ') || '0m';
 }
 // "30m", "2h 15m", "45s" - for small labels
 export function brief(sec) {

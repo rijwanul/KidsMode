@@ -118,13 +118,14 @@ function onEvent(ev) {
   } else if (ev.type === 'reward') reward(ev.name, ev.points);
   else if (ev.type === 'general') toast(ev.text, 10000); // a plain message: no sound
 }
-// after a full power-off: say hello with 3, 2, 1, then the default timer begins
+// after a full power-off: say hello and count down from 10, then the default timer begins
+const GREET_SEC = 10; // long enough to read the message
 function greet(plan, done) {
   const text = plan.capped ? 'You have ' + spoken(plan.remainingSec) + ' to watch TV today.'
     : 'You have ' + spoken(plan.sessionSec) + ' to watch TV now' + (plan.remainingSec === null ? '.' : ' and ' + spoken(plan.remainingSec) + ' remaining in total today.');
   $('greetText').textContent = text;
   $('greet').classList.remove('hide');
-  let n = 3;
+  let n = GREET_SEC;
   $('greetCount').textContent = n;
   const iv = setInterval(() => {
     n -= 1;

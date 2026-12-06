@@ -1,4 +1,4 @@
-import { APP_V, normalizeCode, validCode, formatCode, store, connect, authCall, timeLeft, clockText, brief } from '../shared/km.js';
+import { APP_V, exact, normalizeCode, validCode, formatCode, store, connect, authCall, timeLeft, clockText, brief } from '../shared/km.js';
 
 const $ = (id) => document.getElementById(id);
 const icons = () => { if (window.lucide) window.lucide.createIcons(); };
@@ -30,6 +30,17 @@ function setIcon(el, name, label) { // swaps a Lucide icon only when it changes,
   el.dataset.icon = name;
   el.innerHTML = '<i data-lucide="' + name + '"></i>' + (label ? ' ' + label : '');
   icons();
+}
+// a saved value that is not in the list (a custom time) gets its own entry, so the box always shows the truth
+function paintSel(el, value) {
+  if (document.activeElement === el || el.value === 'custom') return;
+  for (const o of [...el.options]) if (o.dataset.dyn) o.remove();
+  if (![...el.options].some((o) => o.value === String(value))) {
+    const o = document.createElement('option');
+    o.value = String(value); o.dataset.dyn = '1'; o.textContent = 'Custom: ' + exact(value);
+    el.insertBefore(o, el.querySelector('option[value=custom]'));
+  }
+  el.value = String(value);
 }
 function setSelect(el, value) { if (document.activeElement !== el && el.value !== String(value)) el.value = String(value); }
 
@@ -86,7 +97,7 @@ function render() {
   if (s) fillNames(s.names || []);
 
   // settings
-  if (s) { setSelect($('defSelect'), s.defaultSec || 0); setSelect($('daySelect'), s.dailySec || 0); }
+  if (s) { paintSel($('defSelect'), s.defaultSec || 0); paintSel($('daySelect'), s.dailySec || 0); setSelect($('idleSelect2'), s.idleFree ? 'free' : 'locked'); }
   $('stickyRow').classList.toggle('hide', !(s && s.app));
   $('releaseP').classList.toggle('hide', !(s && s.app));
   if (s && document.activeElement !== $('stickyBox')) $('stickyBox').checked = s.sticky !== false;
@@ -209,8 +220,28 @@ $('allowOffBtn').onclick = () => send({ t: 'allowoff', on: true });
 $('setupFinish').onclick = () => send({ t: 'config', done: true });
 $('settingsBtn').onclick = () => { view = 'settings'; render(); window.scrollTo(0, 0); };
 $('backBtn').onclick = () => { view = 'main'; render(); };
-$('defSelect').onchange = () => send({ t: 'config', defaultSec: +$('defSelect').value });
-$('daySelect').onchange = () => send({ t: 'config', dailySec: +$('daySelect').value });
+// default timer and daily limit: a list, or "Custom..." with minutes and seconds
+function customPicker(sel, row, minId, secId, setBtn, key, maxSec, what) {
+  $(sel).onchange = () => {
+    $('custMsg').textContent = '';
+    if ($(sel).value === 'custom') { $(row).classList.remove('hide'); $(minId).focus(); return; }
+    $(row).classList.add('hide');
+    send({ t: 'config', [key]: +$(sel).value });
+  };
+  $(setBtn).onclick = () => {
+    const sec = secsFrom(minId, secId);
+    if (sec < 1) { $('custMsg').textContent = 'Enter minutes and/or seconds.'; return; }
+    if (sec > maxSec) { $('custMsg').textContent = what + ' can be at most ' + brief(maxSec) + '.'; return; }
+    $('custMsg').textContent = '';
+    send({ t: 'config', [key]: sec });
+    $(minId).value = ''; $(secId).value = '';
+    $(row).classList.add('hide');
+    $(sel).selectedIndex = 0; // the next state message shows the saved value
+  };
+}
+customPicker('defSelect', 'defCustom', 'defMin', 'defSec', 'defSet', 'defaultSec', 480 * 60, 'The default timer');
+customPicker('daySelect', 'dayCustom', 'dayMin', 'daySec', 'daySet', 'dailySec', 86400, 'The daily limit');
+$('idleSelect2').onchange = () => send({ t: 'config', idleFree: $('idleSelect2').value === 'free' });
 $('stickyBox').onchange = () => {
   if (!$('stickyBox').checked && !confirm('Turn Sticky off? The TV will no longer be locked to KidsMode, and the app can be closed.')) { $('stickyBox').checked = true; return; }
   send({ t: 'config', sticky: $('stickyBox').checked });
