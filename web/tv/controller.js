@@ -231,6 +231,10 @@ export function createController({
       setPin(code);
       reply('pin', true);
     },
+    // a changed parental code, handed over by the room after a phone changed it while the TV was off (the room never relays this from a phone)
+    setpin(m) {
+      if (typeof m.salt === 'string' && m.salt.length <= 64 && typeof m.hash === 'string' && /^[0-9a-f]{64}$/.test(m.hash)) settings.pin = { salt: m.salt, hash: m.hash };
+    },
     verify(m) { // only checks the code (used by the phone's idle lock); changes nothing
       const r = checkPin(m.pin);
       reply('verify', r.ok, r.ok ? undefined : r);

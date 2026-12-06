@@ -22,7 +22,19 @@ function forget(message) {
   show(false);
   $('err').textContent = message || '';
 }
-const send = (m) => conn && conn.send(m);
+// settings that can still be changed while the TV is off: the room keeps them for the TV (and the screen shows them at once)
+const QUEUEABLE = ['defSelect', 'daySelect', 'idleSelect2', 'freshOn', 'freshSelect', 'defMin', 'defSec', 'defSet', 'dayMin', 'daySec', 'daySet', 'freshMin', 'freshSecIn', 'freshSet', 'pinOld', 'pinNew', 'pinSave', 'stickyBox', 'changeLimit'];
+function applyLocal(m) {
+  if (!st || m.t !== 'config') return;
+  if (m.defaultSec !== undefined) st.defaultSec = m.defaultSec;
+  if (m.dailySec !== undefined) st.dailySec = m.dailySec;
+  if (typeof m.idleFree === 'boolean') st.idleFree = m.idleFree;
+  if (typeof m.sticky === 'boolean') st.sticky = m.sticky;
+  if (typeof m.freshOn === 'boolean') st.fresh = { ...st.fresh, on: m.freshOn };
+  if (m.freshSec !== undefined) st.fresh = { ...st.fresh, afterSec: m.freshSec };
+  if (typeof m.removeName === 'string') st.names = (st.names || []).filter((n) => n !== m.removeName);
+}
+const send = (m) => { const ok = conn && conn.send(m); if (ok && !room.tv) applyLocal(m); return ok; };
 
 // ---- small helpers ---------------------------------------------------------------------------
 const leftMs = () => (st && st.timer ? Math.max(0, st.timer.leftMs - (performance.now() - st.rx)) : 0);
@@ -56,7 +68,7 @@ function render() {
   if (room.expiresAt) $('meta').textContent = 'Paired for another ' + timeLeft(room.expiresAt - Date.now());
   for (const b of document.querySelectorAll('#app button, #app select, #app input:not(#pinInput)')) {
     if (b.closest('#pinModal') || b.closest('#gateModal') || b.id === 'backBtn' || b.id === 'forgetBtn' || b.id === 'userBtn' || LOCAL_CONTROLS.includes(b.id)) continue;
-    b.disabled = !online;
+    b.disabled = !(online || (connState === 'open' && (QUEUEABLE.includes(b.id) || b.dataset.removeName)));
   }
 
   const s = st; // while the TV is off this is what it last reported (read-only: every control is disabled)
@@ -107,6 +119,7 @@ function render() {
   const stale = !!(online && st && (st.v || 0) < APP_V);
   $('staleBanner').classList.toggle('hide', !stale);
   $('offBanner').classList.toggle('hide', !offline);
+  $('pendingNote').classList.toggle('hide', !room.pending);
   if (stale && !staleSent) { staleSent = true; send({ t: 'reload' }); } // a new TV page reloads itself
   $('lockedRow').classList.toggle('hide', !timesUp);
   const freshOn = !!(s && s.fresh && s.fresh.on);
@@ -127,7 +140,7 @@ function render() {
   $('stickyRow').classList.toggle('hide', !(s && s.app));
   $('releaseP').classList.toggle('hide', !(s && s.app));
   if (s && document.activeElement !== $('stickyBox')) $('stickyBox').checked = s.sticky !== false;
-  if (s) $('stickyBox').disabled = unlocked || !online;
+  if (s) $('stickyBox').disabled = unlocked || connState !== 'open';
   $('pinState').textContent = !s ? '' : s.pinSet ? 'A code is set. Enter the current code to change it.' : 'No code yet. Set one to use Unlock.';
   $('pinOld').classList.toggle('hide', !(s && s.pinSet));
   const names = (s && s.names) || [];
@@ -265,7 +278,7 @@ function onReply(r) {
     if (!$('pinModal').classList.contains('hide') && $('pinModal').dataset.mode === 'create') {
       if (r.ok && pendingUnlock) { const c = pendingUnlock; closePin(); send({ t: 'unlock', pin: c }); } else $('pinErr').textContent = 'Could not save the code.';
     } else {
-      $('pinMsg').textContent = r.ok ? 'Code saved.' : r.err === 'wait' ? waitText(r) : r.err === 'bad' ? 'The current code is wrong.' : 'Enter 4 digits.';
+      $('pinMsg').textContent = r.ok ? (r.queued ? 'Code saved. The TV gets it when it is back on.' : 'Code saved.') : r.err === 'wait' ? waitText(r) : r.err === 'bad' ? 'The current code is wrong.' : 'Enter 4 digits.';
       if (r.ok) { $('pinOld').value = ''; $('pinNew').value = ''; }
     }
   }
