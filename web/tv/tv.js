@@ -341,6 +341,7 @@ window.kmSaver = (state, ms) => {
 document.addEventListener('visibilitychange', () => controller.tick());
 render(controller.snapshot()); // after a restart: show time's up again if it is still on
 start();
+window.__kmOk = true; // the page is running (see the start-up check in index.html)
 setInterval(() => {
   const beat = Date.now(), gap = beat - lastBeat; lastBeat = beat;
   if (!appReports && gap > 20000) afterBreak(gap); // this page was frozen (standby)
