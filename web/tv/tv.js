@@ -1,6 +1,7 @@
 import { APP_V, TTL_MS, OWNED_TTL_MS, randomCode, randomKey, formatCode, store, connect, timeLeft, clockText, spoken, brief } from '../shared/km.js';
 import { celebrateSound, effect, nudgeChime, sadSound } from './fx.js';
 import { createController } from './controller.js';
+import { boardKids, praiseFor } from '../shared/ledger.js';
 
 const $ = (id) => document.getElementById(id);
 const MARGIN = 5 * 60 * 1000; // pick a new code a little before the server's 24 hours end
@@ -111,7 +112,7 @@ function syncFront() {
   clearTimeout(frontTimer);
   frontTimer = setTimeout(() => {
     const msg = !$('toast').classList.contains('hide') || !$('reward').classList.contains('hide') || !$('loss').classList.contains('hide');
-    const up = msg || !$('nudge').classList.contains('hide');
+    const up = msg || !$('nudge').classList.contains('hide') || (boardOn && Date.now() < boardEnd);
     // a "keep open" message closes on any remote button, so while it is up the overlay window must take the remote's keys
     const op = !up ? 'back' : keeping && msg ? 'front:keys' : 'front';
     if (op === frontSent) return;
@@ -184,6 +185,7 @@ function reward(name, points, keep, total) {
 function award(ev) {
   if (!ev.show || !ev.kids.length) return;
   const one = !ev.all && ev.kids.length === 1 ? ev.kids[0] : null;
+  if (ev.delta > 0 && boardOn) { if (ev.sound !== false) celebrateSound(ev.kids[0].name, ev.delta); return; } // the board shows the +N itself
   if (ev.delta > 0) { reward(one ? one.name : 'All', ev.delta, ev.keep, one ? one.points : null); return; }
   hideOverlays();
   $('lossEmoji').textContent = one ? one.emoji : '😢';
@@ -226,6 +228,106 @@ function greet(plan, done) {
   }, 1000);
 }
 
+
+// ---- the leaderboard (a playful screen; the kids and points come from the controller's ledger) ----------------------------------
+let led = null, boardEnd = 0, boardOn = false, boardSeed = 0, boardKey = '', boardShown = new Map();
+const boardEls = new Map();
+function onLedger(m) {
+  const { t, ...rest } = m;
+  const prev = led; led = rest;
+  if (boardOn) drawBoard(prev); else if (typeof controller !== 'undefined') renderBoard(controller.snapshot());
+}
+// is the board on screen? "Show now" works over any screen but setup; "Keep visible" only on the home screen
+function boardWanted(s) {
+  if (!led || !s || s.screen === 'setup' || !led.kids.length) return false;
+  const b = s.board || {};
+  if (b.leftMs > 0) { boardEnd = Date.now() + b.leftMs; return true; }
+  return !!b.keep && s.screen === 'home';
+}
+function renderBoard(s) {
+  const want = boardWanted(s);
+  if (want === boardOn) { if (want) drawBoard(led); return; }
+  boardOn = want;
+  $('lb').classList.toggle('hide', !want);
+  if (want) { boardSeed = Math.floor(Math.random() * 1000); boardKey = ''; boardShown = new Map(); drawBoard(null); }
+  syncFront();
+}
+const MEDALS = ['🥇', '🥈', '🥉'];
+const RANK_BG = ['linear-gradient(90deg,#f59f00,#ffd43b)', 'linear-gradient(90deg,#868e96,#ced4da)', 'linear-gradient(90deg,#c2620a,#f08c3a)'];
+function countUp(el, from, to) {
+  const t0 = performance.now(), dur = 900;
+  const step = (n) => { const k = Math.min(1, (n - t0) / dur); el.textContent = Math.round(from + (to - from) * k); if (k < 1) requestAnimationFrame(step); };
+  requestAnimationFrame(step);
+}
+function burst(el, delta) {
+  const b = document.createElement('span'); b.className = 'lbburst ' + (delta > 0 ? 'pos' : 'neg'); b.textContent = (delta > 0 ? '+' : '') + delta;
+  el.append(b); setTimeout(() => b.remove(), 1900);
+  el.classList.remove('lbpop'); void el.offsetWidth; el.classList.add('lbpop');
+}
+function drawBoard() {
+  if (!led) return;
+  const look = led.lb.look;
+  const body = $('lbBody');
+  const kids = boardKids(led, look === 'ranked');
+  const W = body.clientWidth || innerWidth, H = body.clientHeight || innerHeight * 0.8;
+  const key = look + '|' + kids.map((k) => k.id).join(',');
+  if (key !== boardKey && !(look === 'ranked' && boardKey.startsWith('ranked|') && new Set(boardKey.slice(7).split(',')).size === kids.length && kids.every((k) => boardKey.includes(k.id)))) {
+    boardKey = key; body.innerHTML = ''; boardEls.clear();
+  }
+  boardKey = key;
+  body.dataset.look = look;
+  if (!kids.length) { body.innerHTML = '<div class="lbnone">No kids to show yet</div>'; return; }
+  const small = kids.length > 6;
+  if (look === 'ranked') {
+    const rowH = Math.min(H / kids.length - 8, 120), fs = rowH * 0.5;
+    kids.forEach((k, i) => {
+      let el = boardEls.get(k.id);
+      if (!el) {
+        el = document.createElement('div'); el.className = 'lbrow';
+        el.innerHTML = '<span class="rk"></span><span class="em"></span><span class="nm"></span><span class="pt"></span>';
+        body.append(el); boardEls.set(k.id, el); el.style.top = H + 'px';
+        requestAnimationFrame(() => {});
+      }
+      el.style.height = rowH + 'px'; el.style.fontSize = fs + 'px'; el.style.top = i * (rowH + 8) + 'px';
+      el.style.background = k.rank <= 3 ? RANK_BG[k.rank - 1] : '#4c3fa8';
+      el.classList.toggle('first', k.rank === 1);
+      el.children[0].textContent = k.rank <= 3 ? MEDALS[k.rank - 1] : k.rank;
+      el.children[1].textContent = k.emoji; el.children[2].textContent = k.name;
+      setPoints(el.children[3], k, el);
+    });
+  } else {
+    const n = kids.length, cols = n <= 3 ? n : n <= 8 ? Math.ceil(n / 2) : Math.ceil(n / 2), rows = Math.ceil(n / cols);
+    const cw = Math.min(W / cols - 24, H / rows * 1.1), ch = Math.min(H / rows - 24, cw * 1.25);
+    const left0 = (W - cols * (cw + 24) + 24) / 2, top0 = Math.max(0, (H - rows * (ch + 24) + 24) / 2);
+    kids.forEach((k, i) => {
+      let el = boardEls.get(k.id);
+      if (!el) {
+        el = document.createElement('div'); el.className = 'lbcard';
+        el.innerHTML = '<span class="em"></span><span class="nm"></span><span class="pt"></span>';
+        body.append(el); boardEls.set(k.id, el);
+      }
+      const r = Math.floor(i / cols), c = i % cols;
+      el.style.setProperty('--cw', cw + 'px'); el.style.setProperty('--ef', ch * 0.4 + 'px'); el.style.setProperty('--tilt', (i % 2 ? 2.5 : -2.5) + 'deg');
+      el.style.animationDelay = (i * 0.25) + 's';
+      el.style.left = left0 + c * (cw + 24) + 'px'; el.style.top = top0 + r * (ch + 24) + 'px'; el.style.height = ch + 'px'; el.style.fontSize = ch * 0.14 + 'px';
+      el.style.background = k.color; el.style.color = '#1a1040';
+      el.children[0].textContent = k.emoji; el.children[1].textContent = k.name;
+      if (look === 'praise') {
+        el.children[2].className = 'pw'; el.children[2].textContent = praiseFor(k, led.lb.praise, boardSeed);
+        el.children[2].style.color = '#1a1040'; el.children[2].style.fontSize = '1.1em';
+        boardShown.set(k.id, k.points);
+      } else setPoints(el.children[2], k, el);
+    });
+  }
+}
+// numbers count up (or down) when they change while the board is open, with a +N or -N that floats up
+function setPoints(span, k, el) {
+  const old = boardShown.get(k.id);
+  boardShown.set(k.id, k.points);
+  if (old === undefined) { span.textContent = k.points; return; }
+  if (old !== k.points) { countUp(span, old, k.points); burst(el, k.points - old); } else span.textContent = k.points;
+}
+
 function render(s) {
   const wasSetup = !$('setup').classList.contains('hide');
   $('setup').classList.toggle('hide', s.screen !== 'setup');
@@ -235,6 +337,7 @@ function render(s) {
   $('timesup').classList.toggle('hide', s.screen !== 'timesup');
   renderBadge(s);
   renderNudge(s);
+  renderBoard(s);
 }
 const icons = () => { if (window.lucide) window.lucide.createIcons(); };
 window.addEventListener('lucide-ready', icons); // the icon script loads without holding the page back
@@ -277,7 +380,7 @@ if (bootParam !== null) {
 const controller = createController({
   loadSaved: () => store.get('tvstate'),
   save: (s) => store.set('tvstate', s),
-  send: (m) => { if (m.t === 'state') render(m); if (conn) conn.send(m); sendAuth(); },
+  send: (m) => { if (m.t === 'state') render(m); if (m.t === 'ledger') onLedger(m); if (conn) conn.send(m); sendAuth(); },
   boot: isBoot,
   newCode: () => { const s = newSession(); setTimeout(start, 400); return s.code; }, // let the reply reach the phones first
   reload: () => location.reload(),
@@ -368,6 +471,7 @@ setInterval(() => {
   const snap = controller.snapshot();
   renderBadge(snap);
   renderNudge(snap);
+  if (boardOn && Date.now() > boardEnd && !(snap.board && snap.board.keep && snap.screen === 'home')) renderBoard({ ...snap, board: { keep: false, leftMs: 0 } }); else renderBoard(snap);
   const cur = store.get('tv');
   if (cur && cur.owned && Date.now() - connectedAt > 6 * 3600 * 1000) { start(); return; } // visit the room now and then so its 30 days keep rolling
   if (Date.now() - (cur?.createdAt || 0) > ttlOf(cur) - MARGIN) start(); else renderRoom();
