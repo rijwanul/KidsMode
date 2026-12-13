@@ -53,6 +53,7 @@ class MainActivity : Activity() {
     private val overlayWm by lazy { applicationContext.getSystemService(Context.WINDOW_SERVICE) as WindowManager }
     private var inOverlay = false // the page sits in a tiny window over other apps (the app is behind YouTube, say)
     private var overlayFull = false
+    private var overlayKeys = false // the overlay window takes the remote's keys (a "keep open" message waits for a button)
     private var inFront = false // resumed and visible
     private var broughtForward = false // a message or nudge pulled us in front of the TV's Home screen
     private var screenOffAt = 0L
@@ -136,7 +137,8 @@ class MainActivity : Activity() {
                 d == "sticky:on" -> runOnUiThread { Kiosk.setSticky(this, true); Kiosk.startWatchdog(this); lockIfStrict() }
                 d == "sticky:off" -> runOnUiThread { Kiosk.setSticky(this, false); stopLock() }
                 d.startsWith("update:") -> runOnUiThread { startUpdate(d.removePrefix("update:")) }
-                d == "front" -> runOnUiThread { bringForward() }
+                d == "front" -> runOnUiThread { bringForward(false) }
+                d == "front:keys" -> runOnUiThread { bringForward(true) }
                 d == "back" -> runOnUiThread { sendBack() }
                 d.startsWith("pause:") -> d.removePrefix("pause:").toLongOrNull()?.let { stepAside(it) }
             }
@@ -236,9 +238,9 @@ class MainActivity : Activity() {
 
     // a message, reward or nudge arrived while we are stepped aside: come to the front so it can be seen (best effort: Android may refuse
     // unless KidsMode may display over other apps or is the Home app)
-    private fun bringForward() {
+    private fun bringForward(keys: Boolean) {
         if (inFront) return
-        if (inOverlay) { overlaySize(true); return } // the page grows over the other app, which keeps playing
+        if (inOverlay) { overlaySize(true, keys); return } // the page grows over the other app, which keeps playing
         broughtForward = true
         try { startActivity(Kiosk.launchIntent(this)) } catch (_: Exception) { broughtForward = false }
     }
@@ -257,16 +259,13 @@ class MainActivity : Activity() {
     // connection keep running. For a message or nudge the window grows to the full screen; it never takes focus or touches, so the
     // other app keeps playing and its remote keeps working.
     @Suppress("DEPRECATION")
-    private fun overlayParams(full: Boolean): WindowManager.LayoutParams {
+    private fun overlayParams(full: Boolean, keys: Boolean): WindowManager.LayoutParams {
         val type = if (Build.VERSION.SDK_INT >= 26) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY else WindowManager.LayoutParams.TYPE_PHONE
         val size = if (full) WindowManager.LayoutParams.MATCH_PARENT else 1
-        val p = WindowManager.LayoutParams(
-            size, size, type,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
-                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-                WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
-            PixelFormat.TRANSLUCENT
-        )
+        var flags = WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+            WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED
+        if (!keys) flags = flags or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+        val p = WindowManager.LayoutParams(size, size, type, flags, PixelFormat.TRANSLUCENT)
         p.gravity = Gravity.TOP or Gravity.START
         return p
     }
@@ -275,9 +274,10 @@ class MainActivity : Activity() {
         if (inOverlay || !Kiosk.canOverlay(this)) return
         try {
             (web.parent as? ViewGroup)?.removeView(web)
-            overlayWm.addView(web, overlayParams(false))
+            overlayWm.addView(web, overlayParams(false, false))
             inOverlay = true
             overlayFull = false
+            overlayKeys = false
             web.onResume()
             web.resumeTimers()
         } catch (e: Exception) {
@@ -292,15 +292,17 @@ class MainActivity : Activity() {
         try { overlayWm.removeViewImmediate(web) } catch (_: Exception) { /* already gone */ }
         inOverlay = false
         overlayFull = false
+        overlayKeys = false
         (web.parent as? ViewGroup)?.removeView(web)
         setContentView(web)
         web.requestFocus()
     }
 
-    private fun overlaySize(full: Boolean) {
-        if (!inOverlay || full == overlayFull) return
+    private fun overlaySize(full: Boolean, keys: Boolean = false) {
+        if (!inOverlay || (full == overlayFull && keys == overlayKeys)) return
         overlayFull = full
-        try { overlayWm.updateViewLayout(web, overlayParams(full)) } catch (e: Exception) { Log.w("KidsMode", "overlay resize failed: " + e.message) }
+        overlayKeys = keys
+        try { overlayWm.updateViewLayout(web, overlayParams(full, keys)); if (keys) web.requestFocus() } catch (e: Exception) { Log.w("KidsMode", "overlay resize failed: " + e.message) }
     }
 
     override fun onStart() {

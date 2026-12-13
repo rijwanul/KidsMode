@@ -105,15 +105,18 @@ let overlayTimer = 0, stopFx = null, keeping = false;
 // When the app is stepped aside (the TV shows its own Home screen) a message, reward or nudge still has to be seen: ask the Android app to
 // come to the front while one is up, then go back. Computed from what is on screen after a short pause, so a message replacing another
 // one does not flicker.
-let frontSent = false, frontTimer = 0;
+let frontSent = 'back', frontTimer = 0;
 function syncFront() {
   if (!window.KidsModeApp) return;
   clearTimeout(frontTimer);
   frontTimer = setTimeout(() => {
-    const up = !$('toast').classList.contains('hide') || !$('reward').classList.contains('hide') || !$('nudge').classList.contains('hide');
-    if (up === frontSent) return;
-    frontSent = up;
-    window.KidsModeApp.postMessage(up ? 'front' : 'back');
+    const msg = !$('toast').classList.contains('hide') || !$('reward').classList.contains('hide');
+    const up = msg || !$('nudge').classList.contains('hide');
+    // a "keep open" message closes on any remote button, so while it is up the overlay window must take the remote's keys
+    const op = !up ? 'back' : keeping && msg ? 'front:keys' : 'front';
+    if (op === frontSent) return;
+    frontSent = op;
+    window.KidsModeApp.postMessage(op);
   }, 250);
 }
 function hideOverlays() {
