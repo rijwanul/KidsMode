@@ -24,7 +24,7 @@ function forget(message) {
   $('err').textContent = message || '';
 }
 // settings that can still be changed while the TV is off: the room keeps them for the TV (and the screen shows them at once)
-const QUEUEABLE = ['defSelect', 'daySelect', 'idleSelect2', 'freshOn', 'freshSelect', 'saverOn', 'saverSelect', 'saverMin', 'saverSecIn', 'saverSet', 'defMin', 'defSec', 'defSet', 'dayMin', 'daySec', 'daySet', 'freshMin', 'freshSecIn', 'freshSet', 'pinOld', 'pinNew', 'pinSave', 'stickyBox', 'changeLimit'];
+const QUEUEABLE = ['bgSave', 'bgClear', 'defSelect', 'daySelect', 'idleSelect2', 'freshOn', 'freshSelect', 'saverOn', 'saverSelect', 'saverMin', 'saverSecIn', 'saverSet', 'defMin', 'defSec', 'defSet', 'dayMin', 'daySec', 'daySet', 'freshMin', 'freshSecIn', 'freshSet', 'pinOld', 'pinNew', 'pinSave', 'stickyBox', 'changeLimit'];
 function applyLocal(m) {
   if (!st || m.t !== 'config') return;
   if (m.defaultSec !== undefined) st.defaultSec = m.defaultSec;
@@ -32,6 +32,7 @@ function applyLocal(m) {
   if (typeof m.idleFree === 'boolean') st.idleFree = m.idleFree;
   if (typeof m.sticky === 'boolean') st.sticky = m.sticky;
   if (typeof m.freshOn === 'boolean') st.fresh = { ...st.fresh, on: m.freshOn };
+  if (typeof m.bgSound === 'string') st.bg = m.bgSound;
   if (typeof m.saverOn === 'boolean') st.saver = { ...st.saver, on: m.saverOn };
   if (m.saverSec !== undefined) st.saver = { ...st.saver, afterSec: m.saverSec };
   if (m.freshSec !== undefined) st.fresh = { ...st.fresh, afterSec: m.freshSec };
@@ -159,6 +160,7 @@ function render() {
   if (s && s.saver) { if (document.activeElement !== $('saverOn')) $('saverOn').checked = !!s.saver.on; paintSel($('saverSelect'), s.saver.afterSec); $('saverFields').classList.toggle('hide', !s.saver.on); }
   if (s && s.fresh) { if (document.activeElement !== $('freshOn')) $('freshOn').checked = !!s.fresh.on; paintSel($('freshSelect'), s.fresh.afterSec); $('freshFields').classList.toggle('hide', !s.fresh.on); }
   if (s) { paintSel($('defSelect'), s.defaultSec || 0); paintSel($('daySelect'), s.dailySec || 0); setSelect($('idleSelect2'), s.idleFree ? 'free' : 'locked'); }
+  if (s && document.activeElement !== $('bgIn')) $('bgIn').value = s.bg || '';
   $('stickyRow').classList.toggle('hide', !(s && s.app));
   $('releaseP').classList.toggle('hide', !(s && s.app));
   if (s && document.activeElement !== $('stickyBox')) $('stickyBox').checked = s.sticky !== false;
@@ -739,3 +741,12 @@ $('lbSave').onclick = () => {
 };
 $('logKid').onchange = () => { logFilter = $('logKid').value; kidsKey = ''; render(); };
 $('logList').onclick = (e) => { const b = e.target.closest('[data-undo]'); if (b) { kidsOp({ op: 'undo', logId: +b.dataset.undo }); kidsKey = ''; render(); } };
+
+// ---- background sound ----------------------------------------------------------------------------
+const saveBg = (v) => {
+  if (v && !/^https?:\/\/\S+$/i.test(v)) { $('bgMsg').textContent = 'Enter a link that starts with https://'; return; }
+  if (!send({ t: 'config', bgSound: v })) { $('bgMsg').textContent = 'The TV is not connected.'; return; }
+  $('bgMsg').textContent = v ? 'Saved.' : 'Removed.'; if (!v) $('bgIn').value = '';
+};
+$('bgSave').onclick = () => saveBg($('bgIn').value.trim());
+$('bgClear').onclick = () => saveBg('');

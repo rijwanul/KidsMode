@@ -180,6 +180,13 @@
       </div>
     </section>
     <section class="card">
+      <h2><i data-lucide="music"></i> Background sound</h2>
+      <p class="muted small">A link that plays on the "Time to rest" screen and goes quieter under messages. It stops when KidsMode steps aside. A YouTube link shows a small video window in the corner (YouTube does not allow hiding it); a direct sound file link (mp3) plays with no picture. Some TVs block sound that starts by itself.</p>
+      <input id="bgIn" class="field" maxlength="200" placeholder="https://..." aria-label="Background sound link">
+      <div class="row left"><button id="bgSave" class="chip">Save</button><button id="bgClear" class="chip">Remove</button></div>
+      <p id="bgMsg" class="muted small" role="status"></p>
+    </section>
+    <section class="card">
       <h2><i data-lucide="lock-keyhole"></i> Idle lock</h2>
       <label class="lbl" for="idleSelect">Ask for the parental code after this phone is idle for</label>
       <select id="idleSelect" class="field">

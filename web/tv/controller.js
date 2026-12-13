@@ -49,6 +49,11 @@ const cleanName = (v) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, NA
 // deps: now() ms clock, loadSaved() -> saved object|null, save(obj), send(msg), boot (true when the TV just started from a full
 // power-off), isApp() true inside the Android TV app, kiosk(op) tells that app: 'pause:<seconds>' step aside, 'resume', 'sticky:on|off', 'release',
 // onEvent(ev) local TV events (extended, reward, general), dayKey() text that changes at local midnight, salt() random text
+// the link of the background sound: empty, or an http(s) link of at most 200 characters
+function cleanBg(v) {
+  const s = typeof v === 'string' ? v.trim() : '';
+  return s.length <= 200 && /^https?:\/\/[^\s]+$/i.test(s) ? s : '';
+}
 export function createController({
   now = Date.now, loadSaved = () => null, save = () => {}, send = () => {}, boot = false, isApp = () => false, kiosk = () => {}, onEvent = () => {},
   newCode = () => null, reload = () => {}, dayKey = () => { const d = new Date(now()); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); },
@@ -66,6 +71,7 @@ export function createController({
     fresh: { on: ss.fresh ? ss.fresh.on !== false : true, afterSec: ss.fresh && Number.isFinite(Number(ss.fresh.afterSec)) ? Math.min(Math.max(0, Math.round(Number(ss.fresh.afterSec))), 86400 * 2) : 600 },
     // fresh start after the screensaver (standby): same idea, its own switch and length
     saver: { on: ss.saver ? ss.saver.on !== false : true, afterSec: ss.saver && Number.isFinite(Number(ss.saver.afterSec)) ? Math.min(Math.max(0, Math.round(Number(ss.saver.afterSec))), 86400 * 2) : 600 },
+    bgSound: cleanBg(ss.bgSound),
     nudge: cleanNudge(ss.nudge || {}).values || { ...NUDGE_DEFAULT },
     pin: ss.pin && typeof ss.pin.salt === 'string' && typeof ss.pin.hash === 'string' ? { salt: ss.pin.salt, hash: ss.pin.hash } : null,
   };
@@ -174,6 +180,7 @@ export function createController({
       },
       fresh: { ...settings.fresh },
       saver: { ...settings.saver },
+      bg: settings.bgSound,
       stats: { today: statSum(1), d7: statSum(7), d30: statSum(30) },
       timer: timer ? { leftMs: Math.max(0, timer.endsAt - now()), totalMs: timer.totalMs, free: !!timer.free } : null,
       error,
@@ -272,6 +279,7 @@ export function createController({
       if (m.saverSec !== undefined) { const f = Math.round(Number(m.saverSec)); if (Number.isFinite(f) && f >= 0 && f <= 86400 * 2) settings.saver.afterSec = f; }
       if (typeof m.freshOn === 'boolean') settings.fresh.on = m.freshOn;
       if (m.freshSec !== undefined) { const f = Math.round(Number(m.freshSec)); if (Number.isFinite(f) && f >= 0 && f <= 86400 * 2) settings.fresh.afterSec = f; }
+      if (typeof m.bgSound === 'string') settings.bgSound = cleanBg(m.bgSound);
       if (typeof m.removeName === 'string') { // an old phone page (or a queued change) removes a name: it is a kid now
         const k = ledger.kids.find((x) => x.name === m.removeName);
         if (k) { ledger = applyLedger(ledger, { op: 'remove', id: k.id }, now()).ledger; pendingLedger = true; }
