@@ -88,3 +88,30 @@ button:disabled { opacity: .45; cursor: default; }
 .usage thead th { color: var(--mute); font-size: .8rem; font-weight: 600; }
 .rowbtn { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 12px; background: none; text-align: left; padding: 4px 0; color: var(--ink); font: inherit; }
 .rowbtn b { font-size: 1.05rem; }
+
+.tabs button { padding: 10px 6px; }
+.tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.tile { background: #f8faff; border: 2px solid var(--line); border-radius: 18px; padding: 12px 6px; text-align: center; color: var(--ink); position: relative; }
+.tile .em { font-size: 2rem; display: block; }
+.tile .nm { font-weight: 700; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tile .pt { font-size: .85rem; color: var(--mute); }
+.tile.on { border-color: var(--accent); background: #e8f0ff; transform: scale(1.03); }
+.tile.add { border-style: dashed; color: var(--accent); display: grid; place-items: center; font-weight: 700; }
+.tile .ed { position: absolute; top: 4px; right: 6px; font-size: .75rem; color: var(--mute); background: none; padding: 2px; }
+.presets { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 14px 0 6px; }
+.pre { background: #dcfce7; color: #166534; font-weight: 800; font-size: 1.15rem; padding: 14px 0; border-radius: 16px; }
+.pre.bad { background: #fee2e2; color: #991b1b; }
+.center { text-align: center; }
+.egrid { display: grid; grid-template-columns: repeat(8, 1fr); gap: 4px; margin: 6px 0; }
+.egrid button { font-size: 1.4rem; background: #f8faff; border: 2px solid transparent; border-radius: 10px; padding: 4px 0; }
+.egrid button.on { border-color: var(--accent); background: #e8f0ff; }
+.danger-chip { color: var(--bad); }
+.looks { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 6px; }
+.looks button { background: #f8faff; border: 2px solid var(--line); border-radius: 16px; padding: 10px 4px; color: var(--ink); display: flex; flex-direction: column; gap: 4px; align-items: center; }
+.looks button.on { border-color: var(--accent); background: #e8f0ff; }
+.looks .lk { font-size: 1.5rem; } .looks small { color: var(--mute); font-size: .72rem; }
+.logday { margin: 14px 0 4px; font-weight: 700; font-size: .85rem; color: var(--mute); }
+.logrow { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.logrow .em { font-size: 1.5rem; } .logrow .mid { flex: 1; min-width: 0; } .logrow .d { font-weight: 800; }
+.logrow .d.pos { color: var(--ok); } .logrow .d.neg { color: var(--bad); }
+.logrow.undone { opacity: .5; text-decoration: line-through; }
