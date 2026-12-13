@@ -112,3 +112,7 @@ The state carries `v`, the version of the TV page. The phone knows the version i
 ## Start-up speed
 
 Right after a power-on the TV's Wi-Fi often needs a while, and the page used to wait for it. The TV page now registers a service worker (`web/tv/sw.js`) that keeps a copy of the page: it asks the network first (3 seconds at most) and falls back to the copy, so the greeting and the default timer start without the network. The first visit must be online. The icon script no longer blocks the page, and the scripts are preloaded in parallel.
+
+### Background sound
+
+`{"t":"config","bgSound":"https://..."}` sets (or with an empty string removes) a link that plays on the "Time to rest" screen. The state carries it as `bg`. A YouTube link shows a small 240 x 240 player in the corner (their rules do not allow hiding it); any other http(s) link is played as an audio file with no picture. It goes to 30% volume while a message, reward or nudge is on screen and stops when the Time's up screen ends or the app is hidden.

@@ -847,3 +847,14 @@ test('kids: an old save with a list of names turns the names into kids; the lead
   assert.equal(e.ledgers.at(-1).lb.look, 'cards');
   assert.equal(e.ledgers.at(-1).lb.video, 'https://youtu.be/dQw4w9WgXcQ');
 });
+
+test('background sound: only an http(s) link is kept, and it is part of the state', () => {
+  const e = mk();
+  e.c.handle({ t: 'config', bgSound: 'https://youtu.be/dQw4w9WgXcQ' });
+  assert.equal(e.last().bg, 'https://youtu.be/dQw4w9WgXcQ');
+  e.c.handle({ t: 'config', bgSound: 'javascript:alert(1)' });
+  assert.equal(e.last().bg, '');
+  e.c.handle({ t: 'config', bgSound: 'https://example.com/a.mp3' });
+  e.c.handle({ t: 'config', bgSound: '' });
+  assert.equal(e.last().bg, '');
+});

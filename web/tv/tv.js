@@ -349,6 +349,33 @@ function setPoints(span, k, el) {
   if (old !== k.points) { countUp(span, old, k.points); burst(el, k.points - old); } else span.textContent = k.points;
 }
 
+// ---- background sound: plays on the "Time to rest" screen, quieter under messages (a YouTube link needs its small visible player) ----
+let bgUrl = '', bgEl = null, bgDuck = false;
+const msgUp = () => ['toast', 'reward', 'loss', 'nudge'].some((id) => !$(id).classList.contains('hide'));
+function renderBg(s) {
+  const want = s.screen === 'timesup' && s.bg && !document.hidden ? s.bg : '';
+  if (want !== bgUrl) {
+    bgUrl = want; bgEl = null; bgDuck = false;
+    const tile = $('bgTile'); tile.innerHTML = ''; tile.classList.add('hide');
+    if (!want) return;
+    const yt = youtubeOf(want);
+    if (yt) {
+      const f = document.createElement('iframe');
+      const q = yt.list ? 'listType=playlist&list=' + yt.list + '&loop=1' : 'playlist=' + yt.id + '&loop=1';
+      f.src = 'https://www.youtube.com/embed/' + (yt.list ? '' : yt.id) + '?autoplay=1&rel=0&playsinline=1&enablejsapi=1&' + q;
+      f.allow = 'autoplay; encrypted-media'; f.setAttribute('title', 'Background sound');
+      tile.append(f); tile.classList.remove('hide'); bgEl = f;
+    } else {
+      const a = new Audio(want); a.loop = true; a.play().catch(() => {}); bgEl = a;
+    }
+  }
+  if (!bgEl) return;
+  const duck = msgUp();
+  if (duck === bgDuck && !(bgEl.nodeName === 'IFRAME' && duck && false)) return;
+  bgDuck = duck;
+  if (bgEl.nodeName === 'IFRAME') { if (bgEl.contentWindow) bgEl.contentWindow.postMessage(JSON.stringify({ event: 'command', func: 'setVolume', args: [duck ? 30 : 100] }), '*'); } else bgEl.volume = duck ? 0.3 : 1;
+}
+
 function render(s) {
   const wasSetup = !$('setup').classList.contains('hide');
   $('setup').classList.toggle('hide', s.screen !== 'setup');
@@ -359,6 +386,7 @@ function render(s) {
   renderBadge(s);
   renderNudge(s);
   renderBoard(s);
+  renderBg(s);
 }
 const icons = () => { if (window.lucide) window.lucide.createIcons(); };
 window.addEventListener('lucide-ready', icons); // the icon script loads without holding the page back
@@ -481,7 +509,7 @@ window.kmSaver = (state, ms) => {
   saverAt = 0; lastBeat = Date.now();
   if (ran > 0) afterBreak(ran, 'saver');
 };
-document.addEventListener('visibilitychange', () => controller.tick());
+document.addEventListener('visibilitychange', () => { controller.tick(); renderBg(controller.snapshot()); });
 render(controller.snapshot()); // after a restart: show time's up again if it is still on
 start();
 window.__kmOk = true; // the page is running (see the start-up check in index.html)
@@ -493,6 +521,7 @@ setInterval(() => {
   renderBadge(snap);
   renderNudge(snap);
   if (boardOn && Date.now() > boardEnd && !(snap.board && snap.board.keep && snap.screen === 'home')) renderBoard({ ...snap, board: { keep: false, leftMs: 0 } }); else renderBoard(snap);
+  renderBg(snap);
   const cur = store.get('tv');
   if (cur && cur.owned && Date.now() - connectedAt > 6 * 3600 * 1000) { start(); return; } // visit the room now and then so its 30 days keep rolling
   if (Date.now() - (cur?.createdAt || 0) > ttlOf(cur) - MARGIN) start(); else renderRoom();
