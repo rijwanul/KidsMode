@@ -85,3 +85,7 @@ button:focus, button:focus-visible { outline: 4px solid #fff; outline-offset: 3p
 .setpair { position: fixed; top: 2vh; right: 2vw; width: min(15vw, 22vh); display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: .9rem; color: var(--mute); }
 .setpair .qr { width: 100%; }
 .setpair .setcode { font-size: 1.4rem; font-weight: 800; letter-spacing: .1em; color: var(--accent); white-space: nowrap; }
+
+/* the TV page could not start: say why */
+.bootErr { position: fixed; left: 2vw; right: 2vw; bottom: 3vh; z-index: 99; padding: 1.2vh 2vw; border-radius: 14px; background: #7f1d1d; color: #fff; font-size: min(2.2vw, 1.6rem); text-align: center; }
+.bootErr.hide { display: none; }

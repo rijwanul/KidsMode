@@ -64,5 +64,22 @@
   <p id="offNote" class="hide">You can switch off the TV now.</p>
   <div id="wmCode" class="wm" aria-hidden="true"></div>
 </div>
+<div id="bootErr" class="bootErr hide"></div>
+<script>
+// If the page cannot start (a slow connection, a script that did not load, a browser that is too old) say why on screen and try again,
+// instead of staying on the first screen forever. tv.js sets window.__kmOk once it is running.
+(function () {
+  var box = document.getElementById('bootErr'), why = '';
+  function show() { box.textContent = 'KidsMode could not start' + (why ? ': ' + why : '') + '. Trying again...'; box.classList.remove('hide'); }
+  window.addEventListener('error', function (e) {
+    if (window.__kmOk) return;
+    why = e.target && e.target !== window && (e.target.src || e.target.href) ? 'could not load ' + String(e.target.src || e.target.href).split('/').slice(-2).join('/') : String(e.message || 'error');
+    show();
+  }, true);
+  setTimeout(function () { if (!window.__kmOk) show(); }, 12000);
+  setInterval(function () { if (!window.__kmOk && !box.classList.contains('hide')) location.reload(); }, 25000);
+})();
+</script>
+<script nomodule>document.getElementById('bootErr').textContent = 'This TV browser is too old for KidsMode. Update Android System WebView.'; document.getElementById('bootErr').classList.remove('hide');</script>
 <script src="../vendor/qrcode.js"></script>
 <script type="module" src="tv.js"></script></body></html>
