@@ -407,6 +407,8 @@ export function createController({
       lbShowUntil = now() + (Number.isFinite(sec) && sec >= 1 ? Math.min(sec, 600) : ledger.lb.showSec) * 1000;
     },
     lbstop() { lbShowUntil = 0; },
+    // play or pause the video beside the leaderboard
+    lbvideo(m) { pendingEvent = { type: 'video', op: m.op === 'pause' ? 'pause' : 'play' }; },
     // message board: a reward for a name (or everyone), or a plain message
     board(m) {
       if (setup()) return;
