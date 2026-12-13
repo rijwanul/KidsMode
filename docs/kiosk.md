@@ -17,7 +17,7 @@
 - **Daily limit** (30 min, 1, 2, 3, 5 hours): time granted by timers and extra time is counted per day. A parent may always add more; only the start-up timer is capped.
 - **Time to rest** has no dismiss button: it ends when a parent adds time (+10, +15, +30 or custom), starts a new session, or unlocks.
 - **Unlock** (top right on the phone, needs the 4-digit parental code shared by all parents of the TV): stops the timer, ignores the daily limit and turns Sticky off, so the TV works normally. **Lock** puts everything back, with no code. Unlock steps the app aside to the TV's own Home screen (no KidsMode window to close); Lock applies in the background and does not bring KidsMode forward: it starts the default session (a timer, or unlimited), and the normal lock ("Time to rest") returns when that ends. With no default time set it only locks, and nothing stops the TV until a timer is started.
-- **Message board**: a reward (name or everyone, 10, 20 or 50 points) shows a congratulation with applause or cheering and confetti; a general message shows silently. Names are saved on the TV. No points are stored.
+- **Message board**: a general message shows silently. Points, kids and the activity log are kept on the TV (see Rewards and kids in the README); an award shows a congratulation with applause and confetti, a deduction a calm blue screen.
 - These buttons exist only for pages shown inside the app, and only for the KidsMode site, never for other sites such as YouTube.
 
 ## Set it up (no computer needed)

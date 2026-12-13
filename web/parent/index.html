@@ -63,15 +63,7 @@
 
     <section id="boardCard" class="card">
       <h2><i data-lucide="message-square"></i> Message board</h2>
-      <div class="seg" id="kindSeg"><button data-kind="reward" class="on">Reward</button><button data-kind="general">General</button></div>
-      <div id="rewardFields">
-        <label class="lbl" for="nameSel">Name</label>
-        <select id="nameSel" class="field"></select>
-        <input id="newName" class="field hide" maxlength="16" placeholder="New name" aria-label="New name">
-        <label class="lbl" for="pointSel">Points</label>
-        <select id="pointSel" class="field"><option>10</option><option>20</option><option>50</option></select>
-      </div>
-      <div id="generalFields" class="hide">
+      <div id="generalFields">
         <label class="lbl" for="msgInput">Message</label>
         <input id="msgInput" class="field" maxlength="140" placeholder="Shown on the TV, no sound" aria-label="Message">
         <label class="opt"><input id="randBox" type="checkbox"> <span><b>Randomness</b>: a random colour and font (Bengali fonts for Bengali text)</span></label>
@@ -103,6 +95,13 @@
         <button id="nudgeSave" class="primary wide" style="margin-top:18px">Save</button>
         <p id="nudgeMsg" class="small center nmsg" role="status"></p>
       </div>
+    </section>
+
+    <section id="kidsCard" class="card">
+      <button id="kidsBtn" class="rowbtn" aria-label="Rewards and kids">
+        <span><b><i data-lucide="trophy"></i> Rewards and kids</b><br><span id="kidsSummary" class="muted small">Give points, see the leaderboard on the TV</span></span>
+        <i data-lucide="chevron-right"></i>
+      </button>
     </section>
   </main>
 
@@ -198,10 +197,6 @@
       <button id="pinSave" class="chip">Save code</button>
     </section>
     <section class="card">
-      <h2><i data-lucide="users"></i> Saved names</h2>
-      <div id="nameList" class="names"></div>
-    </section>
-    <section class="card">
       <button id="usageBtn" class="rowbtn" aria-label="Usage">
         <span><b><i data-lucide="chart-no-axes-column"></i> Usage</b><br><span id="usageSummary" class="muted small">How long the TV was on, off and in standby, and how often it was locked</span></span>
         <i data-lucide="chevron-right"></i>
@@ -219,6 +214,63 @@
       <p id="newCodeMsg" class="err" role="alert"></p>
       <div class="row left"><button id="newCodeBtn" class="chip">Connect</button><button id="forgetBtn" class="chip">Forget this TV</button></div>
       <p id="releaseP" class="muted small hide"><a href="#" id="releaseLink">Remove strict lock</a> (only if you set it up; lets the app be uninstalled)</p>
+    </section>
+  </main>
+
+  <main id="kidsView" class="hide">
+    <div class="subhead"><button id="kidsBack" class="round small-round" aria-label="Back"><i data-lucide="arrow-left"></i></button><h2>Rewards and kids</h2></div>
+    <div class="seg tabs" id="kidsTabs"><button data-tab="kids" class="on">Kids</button><button data-tab="lb">Leaderboard</button><button data-tab="log">Activity</button></div>
+
+    <section id="tabKids" class="card">
+      <div id="kidTiles" class="tiles"></div>
+      <p id="kidSel" class="muted small center">Tap a kid, then a button.</p>
+      <div id="presets" class="presets">
+        <button class="pre bad" data-d="-10">-10</button><button class="pre" data-d="10">+10</button><button class="pre" data-d="20">+20</button><button class="pre" data-d="50">+50</button>
+      </div>
+      <input id="whyIn" class="field" maxlength="60" placeholder="Why? (optional)" aria-label="Why (optional)">
+      <div class="row left"><input id="customIn" class="num" inputmode="numeric" placeholder="Custom" aria-label="Custom amount"><button id="customPlus" class="chip">Add</button><button id="customMinus" class="chip">Take</button></div>
+      <label class="opt"><input id="showOnTv" type="checkbox" checked> <span>Show on the TV</span></label>
+      <p id="kidMsg" class="small center" role="status"></p>
+      <button id="undoBtn" class="chip wide-chip hide">Undo</button>
+    </section>
+
+    <section id="editKid" class="card hide">
+      <h2><span id="ekEmoji"></span> Edit kid</h2>
+      <label class="lbl" for="ekName">Name</label>
+      <input id="ekName" class="field" maxlength="16" aria-label="Name">
+      <label class="lbl">Emoji</label>
+      <div id="ekGrid" class="egrid"></div>
+      <input id="ekEmojiIn" class="field" maxlength="8" placeholder="or type one emoji" aria-label="Type an emoji">
+      <label class="lbl" for="ekPraise">Praise word (optional, for the Praise look)</label>
+      <input id="ekPraise" class="field" maxlength="24" placeholder="MashaAllah!" aria-label="Praise word">
+      <p id="ekMsg" class="err" role="alert"></p>
+      <div class="row left"><button id="ekSave" class="primary">Save</button><button id="ekCancel" class="chip">Cancel</button><button id="ekReset" class="chip">Reset points</button><button id="ekRemove" class="chip danger-chip">Remove</button></div>
+    </section>
+
+    <section id="tabLb" class="card hide">
+      <label class="lbl">Look</label>
+      <div id="looks" class="looks">
+        <button data-look="ranked"><span class="lk">🥇🥈🥉</span><b>Ranked</b><small>1, 2, 3 and a podium</small></button>
+        <button data-look="cards"><span class="lk">🃏🃏🃏</span><b>Cards</b><small>side by side, no ranks</small></button>
+        <button data-look="praise"><span class="lk">🌟</span><b>Praise</b><small>kind words, no numbers</small></button>
+      </div>
+      <label class="opt"><input id="lbKeep" type="checkbox"> <span><b>Keep visible on TV</b>: on KidsMode's home screen</span></label>
+      <label class="opt"><input id="lbSound" type="checkbox"> <span>Sounds (cheer and the soft sad sound)</span></label>
+      <label class="lbl">Show on the TV</label>
+      <div id="lbKids" class="names"></div>
+      <button id="lbShow" class="primary wide" style="margin-top:14px">Show now for 30 seconds</button>
+      <button id="lbStop" class="chip wide-chip">Stop showing</button>
+      <label class="lbl" for="lbPraise">Praise words (one per line)</label>
+      <textarea id="lbPraise" class="field" rows="4" aria-label="Praise words"></textarea>
+      <label class="lbl" for="lbVideo">YouTube link (optional)</label>
+      <input id="lbVideo" class="field" maxlength="200" placeholder="https://youtube.com/..." aria-label="YouTube link">
+      <p id="lbMsg" class="muted small" role="status">Video playing beside the board comes in a later update.</p>
+      <button id="lbSave" class="chip wide-chip">Save words and link</button>
+    </section>
+
+    <section id="tabLog" class="card hide">
+      <select id="logKid" class="field" aria-label="Filter by kid"></select>
+      <div id="logList"></div>
     </section>
   </main>
 
