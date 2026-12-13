@@ -289,16 +289,41 @@ function drawBoard() {
   drawVideo();
   const look = led.lb.look;
   const body = $('lbBody');
+  const vid = $('lbRow').classList.contains('vid');
   const kids = boardKids(led, look === 'ranked');
+  const rowsN = vid ? (kids.length > 6 ? 2 : 1) : 0;
+  if (vid) body.style.height = Math.round(innerHeight * (rowsN === 2 ? 0.3 : 0.2)) + 'px'; else body.style.height = '';
   const W = body.clientWidth || innerWidth, H = body.clientHeight || innerHeight * 0.8;
-  const key = look + '|' + kids.map((k) => k.id).join(',');
-  if (key !== boardKey && !(look === 'ranked' && boardKey.startsWith('ranked|') && new Set(boardKey.slice(7).split(',')).size === kids.length && kids.every((k) => boardKey.includes(k.id)))) {
-    boardKey = key; body.innerHTML = ''; boardEls.clear();
-  }
+  const key = (vid ? 'strip:' : '') + look + '|' + kids.map((k) => k.id).join(',');
+  const sameSet = !vid && look === 'ranked' && boardKey.startsWith('ranked|') && new Set(boardKey.slice(7).split(',')).size === kids.length && kids.every((k) => boardKey.includes(k.id));
+  if (key !== boardKey && !sameSet) { body.innerHTML = ''; boardEls.clear(); }
   boardKey = key;
   body.dataset.look = look;
   if (!kids.length) { body.innerHTML = '<div class="lbnone">No kids to show yet</div>'; return; }
-  const small = kids.length > 6;
+  if (vid) { // a strip of small tiles above the video
+    const n = kids.length, cols = Math.ceil(n / rowsN), gap = 12;
+    const cw = Math.min((W - gap * (cols - 1)) / cols, 300), ch = Math.min((H - gap * (rowsN - 1)) / rowsN - 10, 130);
+    const left0 = (W - (cols * cw + (cols - 1) * gap)) / 2, top0 = (H - (rowsN * ch + (rowsN - 1) * gap)) / 2;
+    kids.forEach((k, i) => {
+      let el = boardEls.get(k.id);
+      if (!el) {
+        el = document.createElement('div'); el.className = 'lbcard strip';
+        el.innerHTML = '<span class="em"></span><span class="nm"></span><span class="pt"></span><span class="mk"></span>';
+        body.append(el); boardEls.set(k.id, el);
+      }
+      const r = Math.floor(i / cols), c = i % cols;
+      el.style.setProperty('--cw', cw + 'px'); el.style.setProperty('--ef', ch * 0.5 + 'px'); el.style.setProperty('--tilt', (i % 2 ? 1.5 : -1.5) + 'deg');
+      el.style.animationDelay = (i * 0.25) + 's';
+      el.style.left = left0 + c * (cw + gap) + 'px'; el.style.top = top0 + r * (ch + gap) + 'px'; el.style.height = ch + 'px'; el.style.fontSize = ch * 0.21 + 'px';
+      el.style.background = look === 'ranked' && k.rank <= 3 ? RANK_BG[k.rank - 1] : k.color; el.style.color = '#1a1040';
+      el.children[0].textContent = k.emoji;
+      el.children[1].textContent = k.name;
+      el.children[3].textContent = look === 'ranked' ? (k.rank <= 3 ? MEDALS[k.rank - 1] : k.rank) : '';
+      if (look === 'praise') { el.children[2].textContent = praiseFor(k, led.lb.praise, boardSeed); boardShown.set(k.id, k.points); }
+      else setPoints(el.children[2], k, el);
+    });
+    return;
+  }
   if (look === 'ranked') {
     const rowH = Math.min(H / kids.length - 8, 120), fs = rowH * 0.5;
     kids.forEach((k, i) => {
@@ -307,7 +332,6 @@ function drawBoard() {
         el = document.createElement('div'); el.className = 'lbrow';
         el.innerHTML = '<span class="rk"></span><span class="em"></span><span class="nm"></span><span class="pt"></span>';
         body.append(el); boardEls.set(k.id, el); el.style.top = H + 'px';
-        requestAnimationFrame(() => {});
       }
       el.style.height = rowH + 'px'; el.style.fontSize = fs + 'px'; el.style.top = i * (rowH + 8) + 'px';
       el.style.background = k.rank <= 3 ? RANK_BG[k.rank - 1] : '#4c3fa8';
@@ -317,7 +341,7 @@ function drawBoard() {
       setPoints(el.children[3], k, el);
     });
   } else {
-    const n = kids.length, cols = n <= 3 ? n : n <= 8 ? Math.ceil(n / 2) : Math.ceil(n / 2), rows = Math.ceil(n / cols);
+    const n = kids.length, cols = n <= 3 ? n : Math.ceil(n / 2), rows = Math.ceil(n / cols);
     const cw = Math.min(W / cols - 24, H / rows * 1.1), ch = Math.min(H / rows - 24, cw * 1.25);
     const left0 = (W - cols * (cw + 24) + 24) / 2, top0 = Math.max(0, (H - rows * (ch + 24) + 24) / 2);
     kids.forEach((k, i) => {
