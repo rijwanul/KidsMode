@@ -76,7 +76,7 @@ function render() {
   if (room.expiresAt) $('meta').textContent = 'Paired for another ' + timeLeft(room.expiresAt - Date.now());
   for (const b of document.querySelectorAll('#app button, #app select, #app input:not(#pinInput)')) {
     if (b.closest('#pinModal') || b.closest('#gateModal') || b.id === 'backBtn' || b.id === 'forgetBtn' || b.id === 'userBtn' || LOCAL_CONTROLS.includes(b.id)) continue;
-    b.disabled = !(online || (connState === 'open' && (QUEUEABLE.includes(b.id) || b.closest('#kidsView')) && !['lbShow', 'lbStop'].includes(b.id)));
+    b.disabled = !(online || (connState === 'open' && (QUEUEABLE.includes(b.id) || b.closest('#kidsView')) && !['lbShow', 'lbStop', 'lbPlay', 'lbPause'].includes(b.id)));
   }
 
   const s = st; // while the TV is off this is what it last reported (read-only: every control is disabled)
@@ -729,6 +729,8 @@ $('lbKids').onclick = (e) => {
   kidsOp({ op: 'lb', hidden }); render();
 };
 $('lbShow').onclick = () => send({ t: 'lbshow', sec: led.lb.showSec });
+$('lbPlay').onclick = () => send({ t: 'lbvideo', op: 'play' });
+$('lbPause').onclick = () => send({ t: 'lbvideo', op: 'pause' });
 $('lbStop').onclick = () => send({ t: 'lbstop' });
 $('lbSave').onclick = () => {
   const praise = $('lbPraise').value.split('\n').map((x) => x.trim()).filter(Boolean);

@@ -1,7 +1,7 @@
 import { APP_V, TTL_MS, OWNED_TTL_MS, randomCode, randomKey, formatCode, store, connect, timeLeft, clockText, spoken, brief } from '../shared/km.js';
 import { celebrateSound, effect, nudgeChime, sadSound } from './fx.js';
 import { createController } from './controller.js';
-import { boardKids, praiseFor } from '../shared/ledger.js';
+import { boardKids, praiseFor, youtubeOf } from '../shared/ledger.js';
 
 const $ = (id) => document.getElementById(id);
 const MARGIN = 5 * 60 * 1000; // pick a new code a little before the server's 24 hours end
@@ -203,6 +203,7 @@ function onEvent(ev) {
   if (ev.type === 'extended') {
     toast('Congratulations! You have ' + brief(ev.sec) + ' more to watch this time.' + (ev.remainingSec === null ? '' : ' Total remaining today: ' + brief(ev.remainingSec)));
   } else if (ev.type === 'award') award(ev);
+  else if (ev.type === 'video') videoOp(ev.op);
   else if (ev.type === 'reward') reward(ev.name, ev.points, ev.keep);
   else if (ev.type === 'general') toast(ev.text, { ms: 10000, keep: ev.keep, random: ev.random, effect: ev.effect, emojis: ev.emojis }); // no sound
   else if (ev.type === 'setupdone') { // setup is finished: greet, then the default timer begins (like after a power-off)
@@ -249,6 +250,7 @@ function renderBoard(s) {
   if (want === boardOn) { if (want) drawBoard(led); return; }
   boardOn = want;
   $('lb').classList.toggle('hide', !want);
+  if (!want) drawVideo();
   if (want) { boardSeed = Math.floor(Math.random() * 1000); boardKey = ''; boardShown = new Map(); drawBoard(null); }
   syncFront();
 }
@@ -264,8 +266,27 @@ function burst(el, delta) {
   el.append(b); setTimeout(() => b.remove(), 1900);
   el.classList.remove('lbpop'); void el.offsetWidth; el.classList.add('lbpop');
 }
+// a YouTube video on the left while the board is shown (their embedded player; it needs a window of at least 200 x 200)
+let videoUrl = '';
+function drawVideo() {
+  const box = $('lbVideo'), yt = boardOn && led ? youtubeOf(led.lb.video) : null, url = yt ? (yt.list ? 'L' + yt.list : yt.id) : '';
+  box.classList.toggle('hide', !yt); $('lbRow').classList.toggle('vid', !!yt);
+  if (url === videoUrl) return;
+  videoUrl = url; box.innerHTML = '';
+  if (!yt) return;
+  const f = document.createElement('iframe');
+  const q = yt.list ? 'listType=playlist&list=' + yt.list + '&loop=1' : 'playlist=' + yt.id + '&loop=1';
+  f.src = 'https://www.youtube.com/embed/' + (yt.list ? '' : yt.id) + '?autoplay=1&rel=0&playsinline=1&enablejsapi=1&' + q;
+  f.allow = 'autoplay; encrypted-media'; f.setAttribute('title', 'Video');
+  box.append(f);
+}
+function videoOp(op) {
+  const f = $('lbVideo').querySelector('iframe');
+  if (f && f.contentWindow) f.contentWindow.postMessage(JSON.stringify({ event: 'command', func: op === 'pause' ? 'pauseVideo' : 'playVideo', args: '' }), '*');
+}
 function drawBoard() {
   if (!led) return;
+  drawVideo();
   const look = led.lb.look;
   const body = $('lbBody');
   const kids = boardKids(led, look === 'ranked');
