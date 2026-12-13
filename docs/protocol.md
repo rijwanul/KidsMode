@@ -51,7 +51,9 @@ The TV's latest `{"t":"state",...}` is stored and sent to each phone that joins.
 | `{"t":"config","removeName":"Aisha"}` | forget a saved name |
 | `{"t":"pin","pin":"1234","old":"0000"}` | set the parental code (4 digits; changing needs `old`). Answered with a `reply` |
 | `{"t":"unlock","pin":"1234"}` / `{"t":"lock"}` | Unlock: no timer, no limit, Sticky off (needs the code; 5 wrong tries pause everyone for a minute). Lock: back to normal, Sticky on, no code needed |
-| `{"t":"board","kind":"reward","name":"Aisha","points":20,"keep":true}` | message board: reward (`name` or `All`, points 10/20/50, with sound and confetti; its font and colour are random each time). `keep`: stays until a remote button is pressed (at most 1 hour) |
+| `{"t":"board","kind":"reward","name":"Aisha","points":20,"keep":true}` | message board: reward from an older phone page; it becomes an award to a kid (`name` or `All`, points 10/20/50, with sound and confetti; its font and colour are random each time). `keep`: stays until a remote button is pressed (at most 1 hour) |
+| `{"t":"kids","op":"add","name":"Aisha","emoji":"🦁"}` | the kids and their points (up to 10; the TV owns them and keeps them). `op`: `add` (`emoji` optional, else a free random one), `edit` (`id`, `name`, `emoji`, `praise`), `remove` (`id`), `award` (`id` or `all`, `delta` from -9999 to 9999 except 0, `reason` up to 60 characters, `show:false` for no TV screen, `keep`), `undo` (`logId`: adds a reversing log line), `reset` (`id` or `all`), `lb` (leaderboard settings: `look` ranked/cards/praise, `keep`, `video`, `praise` list, `sound`, `hidden` kid ids, `showSec`). Points may go below zero. The TV answers `{"t":"reply","cmd":"kids","ok":true}` or `err`. While the TV is off the room keeps up to 40 of these and hands them over when the TV connects (they show no celebration) |
+| `{"t":"lbshow","sec":30}`, `{"t":"lbstop"}` | show the leaderboard on the TV for a while, or stop showing it (the state carries `board: {keep, leftMs}`) |
 | `{"t":"board","kind":"general","text":"Dinner time","keep":false,"random":false,"effect":"none","emojis":""}` | message board: plain message on the TV, no sound. `random`: random colour and font (Bengali fonts for Bengali-only text); `effect`: `none`, `confetti`, `balloons`, `cakes` or `emoji` (then `emojis` is a comma separated list, at most 8). Bengali-only text (Bengali letters, no English letters) is shown in Noto Serif Bengali |
 | `{"t":"config","sticky":false}` | Sticky on or off (default on). Off: no watchdog and no lock, the app can be closed or uninstalled |
 | `{"t":"kiosk","op":"release"}` | Android app only: hand back strict mode so the app can be uninstalled |
@@ -79,6 +81,10 @@ While the TV is off, a phone can still change a few settings and the parental co
 **Room (from the server)**
 
 `{"t":"room","tv":true,"parents":2,"expiresAt":<ms>}` when someone joins or leaves.
+
+## The ledger (kids, points, log)
+
+The TV owns it and sends `{"t":"ledger","kids":[{id,name,emoji,color,points,praise}],"log":[{i,t,k,n,e,d,r,u,x}],"lb":{...},"nextId","nextLog"}` to the room after every change and when it connects. It is the one TV message allowed to be larger than 2048 characters (up to 60000). The room keeps the latest one and replays it to a phone that joins, so phones see the points while the TV is off. A phone can never send a `ledger`. Log lines: `i` number, `t` time, `k` kid id, `n` name and `e` emoji at that time, `d` points (negative for a deduction), `r` reason, `u` set on an undo line (the line it undoes), `x` set on a line that was undone. The log keeps 300 lines or 90 days. `web/shared/ledger.js` holds the rules (used by the TV, and by the phone to show a change while the TV is off).
 
 ## Saved on the TV
 

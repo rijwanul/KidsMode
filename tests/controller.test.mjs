@@ -239,9 +239,10 @@ function mk(settings = {}, { t0 = 1_000_000, app = false, extra = {} } = {}) {
   const e = make({ settings: { ready: true, ...settings }, ...extra }, t0, { app });
   e.events = [];
   e.replies = [];
+  e.ledgers = [];
   e.c = createController({
     now: () => e.t, loadSaved: () => e.saved, save: (s) => { e.saved = s; },
-    send: (m) => (m.t === 'reply' ? e.replies : e.sent).push(m),
+    send: (m) => (m.t === 'reply' ? e.replies : m.t === 'ledger' ? e.ledgers : e.sent).push(m),
     isApp: () => app, kiosk: (op) => e.kcalls.push(op), onEvent: (ev) => e.events.push(ev), dayKey: () => 'day' + Math.floor(e.t / 86400000),
     salt: () => 'salt',
   });
@@ -355,10 +356,13 @@ test('message board: rewards need a good name and 10, 20 or 50 points; general m
   e.c.handle({ t: 'board', kind: 'reward', name: ' Aisha  ', points: 30 });
   assert.equal(e.events.length, 0);
   e.c.handle({ t: 'board', kind: 'reward', name: ' Aisha  ', points: 20 });
-  assert.deepEqual(e.events.at(-1), { type: 'reward', name: 'Aisha', points: 20, keep: false });
+  const a = e.events.at(-1); // an old phone page rewards by name: it is an award to a kid now
+  assert.equal(a.type, 'award'); assert.equal(a.delta, 20); assert.equal(a.kids[0].name, 'Aisha'); assert.equal(a.kids[0].points, 20); assert.equal(a.keep, false);
   assert.deepEqual(e.last().names, ['Aisha']); // saved for next time
   e.c.handle({ t: 'board', kind: 'reward', name: 'All', points: 50 });
   assert.deepEqual(e.last().names, ['Aisha']); // "All" is not a saved name
+  assert.equal(e.events.at(-1).all, true);
+  assert.equal(e.ledgers.at(-1).kids[0].points, 70);
   e.c.handle({ t: 'board', kind: 'general', text: 'Dinner time!' });
   assert.deepEqual(e.events.at(-1), { type: 'general', text: 'Dinner time!', keep: false, random: false, effect: 'none', emojis: [] });
   const n = e.events.length;
@@ -397,7 +401,7 @@ test('new pair code: needs the parental code, the TV switches and tells the phon
   e.c.handle({ t: 'newcode', pin: '1234' });
   assert.equal(e.replies.at(-1).code, 'NEW234');
   assert.equal(made, 2);
-  assert.equal(e.last().v, 10);
+  assert.equal(e.last().v, 11);
   e.c.handle({ t: 'reload' });
   assert.equal(reloaded, 1);
 });
@@ -448,7 +452,7 @@ test('custom times: any seconds for the default timer and the daily limit', () =
 test('message board options: keep open, randomness, effects and custom emoji are checked', () => {
   const e = mk();
   e.c.handle({ t: 'board', kind: 'reward', name: 'Aisha', points: 20, keep: true });
-  assert.deepEqual(e.events.at(-1), { type: 'reward', name: 'Aisha', points: 20, keep: true });
+  assert.equal(e.events.at(-1).type, 'award'); assert.equal(e.events.at(-1).keep, true);
   e.c.handle({ t: 'board', kind: 'reward', name: 'Aisha', points: 20 });
   assert.equal(e.events.at(-1).keep, false);
   e.c.handle({ t: 'board', kind: 'general', text: 'আসসালামু আলাইকুম', keep: true, random: true, effect: 'balloons' });
@@ -769,4 +773,77 @@ test('screensaver: its own switch and length, counted as standby, not as TV on; 
   const set = make();
   set.c.handle({ t: 'config', saverOn: false, saverSec: 3600 });
   assert.deepEqual(set.last().saver, { on: false, afterSec: 3600 });
+});
+
+test('kids: add, award, deduct (below zero), undo, reset, edit and remove; the log keeps who, how much and why', () => {
+  const e = mk();
+  e.c.handle({ t: 'kids', op: 'add', name: 'Aisha' });
+  e.c.handle({ t: 'kids', op: 'add', name: 'Omar', emoji: '🦁' });
+  assert.equal(e.replies.at(-1).ok, true);
+  let L = e.ledgers.at(-1);
+  assert.deepEqual(L.kids.map((k) => k.name), ['Aisha', 'Omar']);
+  assert.equal(L.kids[1].emoji, '🦁');
+  assert.notEqual(L.kids[0].emoji, L.kids[1].emoji);
+  e.c.handle({ t: 'kids', op: 'add', name: 'aisha' }); // the same name, any case
+  assert.equal(e.replies.at(-1).err, 'exists');
+  e.c.handle({ t: 'kids', op: 'award', id: 'k1', delta: 20, reason: 'Helped at home' });
+  let ev = e.events.at(-1);
+  assert.equal(ev.type, 'award'); assert.equal(ev.delta, 20); assert.equal(ev.show, true); assert.equal(ev.kids[0].points, 20); assert.equal(ev.reason, 'Helped at home');
+  e.c.handle({ t: 'kids', op: 'award', id: 'k1', delta: -50, reason: 'Hit his brother' }); // below zero is allowed
+  ev = e.events.at(-1);
+  assert.equal(ev.delta, -50); assert.equal(ev.kids[0].points, -30);
+  L = e.ledgers.at(-1);
+  assert.equal(L.log[0].d, -50); assert.equal(L.log[0].r, 'Hit his brother'); assert.equal(L.log[0].n, 'Aisha');
+  e.c.handle({ t: 'kids', op: 'award', id: 'k1', delta: 0 });
+  assert.equal(e.replies.at(-1).err, 'delta');
+  e.c.handle({ t: 'kids', op: 'award', id: 'k1', delta: 99999 });
+  assert.equal(e.replies.at(-1).err, 'delta');
+  e.c.handle({ t: 'kids', op: 'award', id: 'all', delta: 10 });
+  assert.equal(e.events.at(-1).all, true); assert.equal(e.events.at(-1).kids.length, 2);
+  assert.deepEqual(e.ledgers.at(-1).kids.map((k) => k.points), [-20, 10]);
+  const last = e.ledgers.at(-1).log[0];
+  e.c.handle({ t: 'kids', op: 'undo', logId: last.i }); // one entry; the other kid's entry stays
+  assert.equal(e.events.at(-1).show, false); // an undo is quiet
+  assert.deepEqual(e.ledgers.at(-1).kids.map((k) => k.points), [-20, 0]);
+  e.c.handle({ t: 'kids', op: 'undo', logId: last.i });
+  assert.equal(e.replies.at(-1).err, 'already');
+  e.c.handle({ t: 'kids', op: 'reset', id: 'k1' });
+  assert.equal(e.ledgers.at(-1).kids[0].points, 0);
+  e.c.handle({ t: 'kids', op: 'edit', id: 'k2', name: 'Omar K', praise: 'Amazing!' });
+  assert.equal(e.ledgers.at(-1).kids[1].name, 'Omar K');
+  e.c.handle({ t: 'kids', op: 'remove', id: 'k1' });
+  assert.deepEqual(e.ledgers.at(-1).kids.map((k) => k.name), ['Omar K']);
+  assert.deepEqual(e.last().names, ['Omar K']);
+});
+
+test('kids: at most 10, a queued change is quiet, and the kids survive a restart', () => {
+  const e = mk();
+  for (let i = 1; i <= 11; i++) e.c.handle({ t: 'kids', op: 'add', name: 'Kid' + i });
+  assert.equal(e.ledgers.at(-1).kids.length, 10);
+  assert.equal(e.replies.at(-1).err, 'full');
+  e.c.handle({ t: 'kids', op: 'award', id: 'k1', delta: 10, queued: true });
+  assert.equal(e.events.at(-1).show, false);
+  const e2 = mk({}, { extra: {} }); // a new controller on the same saved state
+  e2.saved = e.saved;
+  e2.c = createController({ now: () => e2.t, loadSaved: () => e.saved, save: () => {}, send: (m) => { if (m.t === 'ledger') e2.ledgers.push(m); }, onEvent: () => {}, dayKey: () => 'd', salt: () => 's' });
+  e2.c.publishLedger();
+  assert.equal(e2.ledgers.at(-1).kids.length, 10);
+  assert.equal(e2.ledgers.at(-1).kids[0].points, 10);
+});
+
+test('kids: an old save with a list of names turns the names into kids; the leaderboard can be shown for a while', () => {
+  const e = mk({ names: ['Aisha', 'Omar'] });
+  e.c.publishLedger();
+  assert.deepEqual(e.ledgers.at(-1).kids.map((k) => k.name), ['Aisha', 'Omar']);
+  e.c.handle({ t: 'lbshow', sec: 20 });
+  assert.equal(e.last().board.leftMs, 20000);
+  e.t += 21000;
+  e.c.tick();
+  assert.equal(e.last().board.leftMs, null);
+  e.c.handle({ t: 'kids', op: 'lb', look: 'cards', keep: true, video: 'https://youtu.be/dQw4w9WgXcQ' });
+  assert.equal(e.last().board.keep, true);
+  assert.equal(e.ledgers.at(-1).lb.look, 'cards');
+  e.c.handle({ t: 'kids', op: 'lb', look: 'sparkles', video: 'javascript:alert(1)' }); // junk is ignored
+  assert.equal(e.ledgers.at(-1).lb.look, 'cards');
+  assert.equal(e.ledgers.at(-1).lb.video, 'https://youtu.be/dQw4w9WgXcQ');
 });
