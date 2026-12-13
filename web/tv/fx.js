@@ -63,6 +63,15 @@ export function nudgeChime() {
     note(ctx, 659, t, 0.7, 0.22); note(ctx, 523, t + 0.35, 0.9, 0.22);
   } catch { /* no sound on this device */ }
 }
+// a soft, short, falling two-note sound when points are taken away (not scary)
+export function sadSound() {
+  try {
+    const ctx = audio();
+    if (!ctx) return;
+    const t = ctx.currentTime + 0.05;
+    note(ctx, 392, t, 0.6, 0.2, 'sine'); note(ctx, 294, t + 0.3, 0.9, 0.2, 'sine'); note(ctx, 220, t + 0.65, 1.1, 0.16, 'sine');
+  } catch { /* no sound on this device */ }
+}
 export function celebrateSound(name, points) {
   try {
     const ctx = audio();

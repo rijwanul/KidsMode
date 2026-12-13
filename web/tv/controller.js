@@ -11,6 +11,7 @@
 // Unlock (needs the parental code): no timer, no limit, Sticky off. Lock puts everything back (Sticky on).
 
 import { sha256 } from '../shared/sha256.js';
+import { cleanLedger, emptyLedger, apply as applyLedger } from '../shared/ledger.js';
 
 export const MAX_SEC = 480 * 60;
 export const POINTS = [10, 20, 50];
@@ -61,7 +62,6 @@ export function createController({
     dailySec: Math.min(Math.max(0, Math.round(Number(ss.dailySec)) || 0), 86400), // 0 = no daily limit
     sticky: ss.sticky !== false, // on unless a parent turned it off
     idleFree: !!ss.idleFree, // with no timer running: false = KidsMode stays in front (locked), true = the kids may use the TV
-    names: Array.isArray(ss.names) ? ss.names.map(cleanName).filter(Boolean).slice(0, MAX_NAMES) : [],
     // fresh start after a break (power-off at the wall or standby): after this many seconds off, a new default session begins
     fresh: { on: ss.fresh ? ss.fresh.on !== false : true, afterSec: ss.fresh && Number.isFinite(Number(ss.fresh.afterSec)) ? Math.min(Math.max(0, Math.round(Number(ss.fresh.afterSec))), 86400 * 2) : 600 },
     // fresh start after the screensaver (standby): same idea, its own switch and length
@@ -69,6 +69,12 @@ export function createController({
     nudge: cleanNudge(ss.nudge || {}).values || { ...NUDGE_DEFAULT },
     pin: ss.pin && typeof ss.pin.salt === 'string' && typeof ss.pin.hash === 'string' ? { salt: ss.pin.salt, hash: ss.pin.hash } : null,
   };
+  // the kids, their points and the activity log (shared/ledger.js). An old save only has a list of names: they become kids.
+  let ledger = saved.ledger ? cleanLedger(saved.ledger) : emptyLedger();
+  if (!saved.ledger && Array.isArray(ss.names)) {
+    for (const n of ss.names.map(cleanName).filter(Boolean)) ledger = applyLedger(ledger, { op: 'add', name: n }, now()).ledger;
+  }
+  let lbShowUntil = 0; // "show the leaderboard now" ends at this time (not kept over a restart)
   const pair = (o) => (o && Number(o.endsAt) > 0 ? { endsAt: Number(o.endsAt), totalMs: Number(o.totalMs) || 0, free: o.free === true } : null);
   let timer = pair(saved.timer);
   let usage = saved.usage && typeof saved.usage.day === 'string' ? { day: saved.usage.day, usedMs: Math.max(0, Number(saved.usage.usedMs) || 0) } : { day: dayKey(), usedMs: 0 };
@@ -118,6 +124,7 @@ export function createController({
     let changed = false;
     const day = dayKey();
     if (usage.day !== day) { usage = { day, usedMs: 0 }; changed = true; }
+    if (lbShowUntil && now() >= lbShowUntil) { lbShowUntil = 0; changed = true; }
     if (timer && now() >= timer.endsAt) { timer = null; timesUp = true; offOk = false; changed = true; bump('lk', 1); }
     if (nudgeRun) {
       const n = settings.nudge, t = now();
@@ -146,7 +153,7 @@ export function createController({
     const rem = remainingMs();
     return {
       t: 'state',
-      v: 10,
+      v: 11,
       screen: screen(),
       defaultSec: settings.defaultSec,
       dailySec: settings.dailySec,
@@ -156,7 +163,8 @@ export function createController({
       unlocked,
       quiet: quiet && !timer && !timesUp,
       pinSet: !!settings.pin,
-      names: settings.names,
+      names: ledger.kids.map((k) => k.name), // old phone pages still read this
+      board: { keep: ledger.lb.keep, leftMs: lbShowUntil ? Math.max(0, lbShowUntil - now()) : null },
       offOk: timesUp && !unlocked && offOk,
       nudge: {
         on: !!nudgeRun, ...settings.nudge,
@@ -197,7 +205,7 @@ export function createController({
   function persist() {
     lastSaved = now();
     for (const k of Object.keys(stats)) { const [y, m, d] = k.split('-').map(Number); if (now() - new Date(y, m - 1, d).getTime() > 31 * 86400000) delete stats[k]; }
-    save({ stats, timer, nudgeRun, quiet, timesUp, offOk, usage, unlocked, settings: { ...settings }, seenAt: lastSaved });
+    save({ stats, timer, nudgeRun, quiet, timesUp, offOk, usage, unlocked, ledger, settings: { ...settings }, seenAt: lastSaved });
   }
   function publish() {
     persist();
@@ -264,7 +272,10 @@ export function createController({
       if (m.saverSec !== undefined) { const f = Math.round(Number(m.saverSec)); if (Number.isFinite(f) && f >= 0 && f <= 86400 * 2) settings.saver.afterSec = f; }
       if (typeof m.freshOn === 'boolean') settings.fresh.on = m.freshOn;
       if (m.freshSec !== undefined) { const f = Math.round(Number(m.freshSec)); if (Number.isFinite(f) && f >= 0 && f <= 86400 * 2) settings.fresh.afterSec = f; }
-      if (typeof m.removeName === 'string') settings.names = settings.names.filter((n) => n !== m.removeName);
+      if (typeof m.removeName === 'string') { // an old phone page (or a queued change) removes a name: it is a kid now
+        const k = ledger.kids.find((x) => x.name === m.removeName);
+        if (k) { ledger = applyLedger(ledger, { op: 'remove', id: k.id }, now()).ledger; pendingLedger = true; }
+      }
     },
     // set or change the parental code (changing needs the old one)
     pin(m) {
@@ -380,14 +391,41 @@ export function createController({
         reply('nudge', true);
       }
     },
+    // the kids and their points: add, edit, remove, award (also a deduction), undo, reset, lb (leaderboard settings)
+    kids(m) {
+      const r = applyLedger(ledger, m, now());
+      if (r.err) return reply('kids', false, { err: r.err });
+      ledger = r.ledger;
+      pendingLedger = true;
+      if (r.event) pendingEvent = { ...r.event, show: r.event.show && m.queued !== true && !setup(), keep: m.keep === true, sound: ledger.lb.sound };
+      reply('kids', true);
+    },
+    // show the leaderboard on the TV for a while (the phone's "Show now")
+    lbshow(m) {
+      if (setup()) return;
+      const sec = Math.round(Number(m.sec));
+      lbShowUntil = now() + (Number.isFinite(sec) && sec >= 1 ? Math.min(sec, 600) : ledger.lb.showSec) * 1000;
+    },
+    lbstop() { lbShowUntil = 0; },
     // message board: a reward for a name (or everyone), or a plain message
     board(m) {
       if (setup()) return;
       if (m.kind === 'reward') {
         const name = m.name === 'All' ? 'All' : cleanName(m.name);
         if (!name || !POINTS.includes(Number(m.points))) return;
-        if (name !== 'All' && !settings.names.includes(name) && settings.names.length < MAX_NAMES) settings.names.push(name);
-        pendingEvent = { type: 'reward', name, points: Number(m.points), keep: m.keep === true };
+        // an old phone page rewards by name: find the kid (or make one), then it is the same as an award
+        let id = 'all';
+        if (name !== 'All') {
+          let k = ledger.kids.find((x) => x.name.toLowerCase() === name.toLowerCase());
+          if (!k) { ledger = applyLedger(ledger, { op: 'add', name }, now()).ledger; k = ledger.kids.find((x) => x.name.toLowerCase() === name.toLowerCase()); }
+          if (!k) return;
+          id = k.id;
+        }
+        const r = applyLedger(ledger, { op: 'award', id, delta: Number(m.points) }, now());
+        if (r.err) return;
+        ledger = r.ledger;
+        pendingEvent = { ...r.event, keep: m.keep === true, sound: ledger.lb.sound };
+        pendingLedger = true;
       } else if (m.kind === 'ping') { // a test message; the TV answers so the phone knows it arrived
         pendingEvent = { type: 'general', text: PING_TEXT, keep: false, random: false, effect: 'none', emojis: [] };
         reply('ping', true);
@@ -400,7 +438,7 @@ export function createController({
       }
     },
   };
-  let pendingEvent = null;
+  let pendingEvent = null, pendingLedger = false;
 
   return {
     // a message from a phone
@@ -411,6 +449,7 @@ export function createController({
       commands[m.t](m);
       checkClocks();
       publish();
+      if (pendingLedger) { pendingLedger = false; send({ t: 'ledger', ...ledger }); }
       if (pendingEvent) {
         const ev = pendingEvent;
         pendingEvent = null;
@@ -418,6 +457,8 @@ export function createController({
         onEvent(ev);
       }
     },
+    // the kids, points and log, as the phones need them (sent after every change and when the TV connects)
+    publishLedger() { send({ t: 'ledger', ...ledger }); },
     // salt + hash of the parental code, for the room (it checks account sign-ups with it). Never sent to phones.
     authInfo() { return settings.pin ? { salt: settings.pin.salt, hash: settings.pin.hash } : null; },
     // what the TV would do after a full power-off, without doing it yet: {sessionSec, remainingSec, capped} or {rest:true} or null

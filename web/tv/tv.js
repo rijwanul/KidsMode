@@ -1,5 +1,5 @@
 import { APP_V, TTL_MS, OWNED_TTL_MS, randomCode, randomKey, formatCode, store, connect, timeLeft, clockText, spoken, brief } from '../shared/km.js';
-import { celebrateSound, effect, nudgeChime } from './fx.js';
+import { celebrateSound, effect, nudgeChime, sadSound } from './fx.js';
 import { createController } from './controller.js';
 
 const $ = (id) => document.getElementById(id);
@@ -110,7 +110,7 @@ function syncFront() {
   if (!window.KidsModeApp) return;
   clearTimeout(frontTimer);
   frontTimer = setTimeout(() => {
-    const msg = !$('toast').classList.contains('hide') || !$('reward').classList.contains('hide');
+    const msg = !$('toast').classList.contains('hide') || !$('reward').classList.contains('hide') || !$('loss').classList.contains('hide');
     const up = msg || !$('nudge').classList.contains('hide');
     // a "keep open" message closes on any remote button, so while it is up the overlay window must take the remote's keys
     const op = !up ? 'back' : keeping && msg ? 'front:keys' : 'front';
@@ -123,7 +123,7 @@ function hideOverlays() {
   clearTimeout(overlayTimer);
   if (stopFx) stopFx();
   stopFx = null; keeping = false;
-  $('toast').classList.add('hide'); $('reward').classList.add('hide');
+  $('toast').classList.add('hide'); $('reward').classList.add('hide'); $('loss').classList.add('hide');
   syncFront();
 }
 // a different look each time: child-friendly fonts (kept in vendor/fonts), each on its own plain colour
@@ -163,7 +163,7 @@ function toast(text, o = {}) {
   stopFx = o.effect && o.effect !== 'none' ? effect($('toastFx'), o.effect, ms, o.emojis || []) : null;
   overlayTimer = setTimeout(hideOverlays, ms);
 }
-function reward(name, points, keep) {
+function reward(name, points, keep, total) {
   hideOverlays();
   const look = randomLook();
   $('reward').style.background = look.bg;
@@ -171,6 +171,7 @@ function reward(name, points, keep) {
   $('rewardText').style.color = look.color;
   $('rewardWho').textContent = 'Congratulations, ' + (name === 'All' ? 'everyone' : name) + '!';
   $('rewardPts').textContent = 'You have got ' + points + ' points!';
+  $('rewardTot').textContent = total === null || total === undefined ? '' : 'Total: ' + total;
   $('reward').classList.remove('hide');
   syncFront();
   celebrateSound(name, points);
@@ -179,10 +180,28 @@ function reward(name, points, keep) {
   stopFx = effect($('confetti'), 'confetti', keep ? KEEP_MAX_MS : 6000);
   overlayTimer = setTimeout(hideOverlays, ms);
 }
+// points were added (a celebration) or taken away (a gentle, sad one)
+function award(ev) {
+  if (!ev.show || !ev.kids.length) return;
+  const one = !ev.all && ev.kids.length === 1 ? ev.kids[0] : null;
+  if (ev.delta > 0) { reward(one ? one.name : 'All', ev.delta, ev.keep, one ? one.points : null); return; }
+  hideOverlays();
+  $('lossEmoji').textContent = one ? one.emoji : '😢';
+  $('lossWho').textContent = one ? one.name : 'Everyone';
+  $('lossPts').textContent = '-' + Math.abs(ev.delta) + ' points';
+  $('lossWhy').textContent = ev.reason ? ev.reason : one ? 'Total: ' + one.points : '';
+  $('loss').classList.remove('hide');
+  syncFront();
+  if (ev.sound !== false) sadSound();
+  const ms = ev.keep ? KEEP_MAX_MS : 9000;
+  keeping = !!ev.keep;
+  overlayTimer = setTimeout(hideOverlays, ms);
+}
 function onEvent(ev) {
   if (ev.type === 'extended') {
     toast('Congratulations! You have ' + brief(ev.sec) + ' more to watch this time.' + (ev.remainingSec === null ? '' : ' Total remaining today: ' + brief(ev.remainingSec)));
-  } else if (ev.type === 'reward') reward(ev.name, ev.points, ev.keep);
+  } else if (ev.type === 'award') award(ev);
+  else if (ev.type === 'reward') reward(ev.name, ev.points, ev.keep);
   else if (ev.type === 'general') toast(ev.text, { ms: 10000, keep: ev.keep, random: ev.random, effect: ev.effect, emojis: ev.emojis }); // no sound
   else if (ev.type === 'setupdone') { // setup is finished: greet, then the default timer begins (like after a power-off)
     const plan = controller.bootPlan();
@@ -258,7 +277,7 @@ if (bootParam !== null) {
 const controller = createController({
   loadSaved: () => store.get('tvstate'),
   save: (s) => store.set('tvstate', s),
-  send: (m) => { render(m); if (conn) conn.send(m); sendAuth(); },
+  send: (m) => { if (m.t === 'state') render(m); if (conn) conn.send(m); sendAuth(); },
   boot: isBoot,
   newCode: () => { const s = newSession(); setTimeout(start, 400); return s.code; }, // let the reply reach the phones first
   reload: () => location.reload(),
@@ -288,7 +307,7 @@ function start() {
   drawQr(s.code);
   conn = connect({ code: s.code, role: 'tv', key: s.key }, {
     onState(st) {
-      if (st === 'open') { setStatus('Waiting for a parent…'); sentAuth = ''; controller.publish(); }
+      if (st === 'open') { setStatus('Waiting for a parent…'); sentAuth = ''; controller.publish(); controller.publishLedger(); }
       else setStatus(st === 'connecting' ? 'Connecting…' : 'Reconnecting…', 'bad');
     },
     onMessage(m) {
